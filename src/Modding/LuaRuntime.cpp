@@ -74,6 +74,11 @@ LuaRuntime& LuaRuntime::Instance()
 	return sInstance;
 }
 
+LuaRuntime::~LuaRuntime()
+{
+	Shutdown();
+}
+
 void LuaRuntime::Initialize()
 {
 	Shutdown();
@@ -262,25 +267,43 @@ sol::object LuaRuntime::LoadModModule(const std::string& modId, sol::environment
 	return val;
 }
 
-sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::json& config, const std::string& language)
+struct LuaRuntime::BindCtx
 {
-	sol::state& lua = *mLua;
-	const std::string modId = mod.manifest.uniqueId;
-	const std::string normModId = NormalizeModId(modId);
+	sol::table* api = nullptr;
+	sol::environment* env = nullptr;
+	sol::table* cfgTbl = nullptr;
+	const std::string* modId = nullptr;
+	const std::string* normId = nullptr;
+	const std::string* lang = nullptr;
+};
 
-	sol::table api = lua.create_table();
+namespace
+{
+struct EvBindCtx
+{
+	sol::table* ev = nullptr;
+	ModEventPayload* p = nullptr;
+};
 
-	// 1. manifest
-	sol::table manifestTbl = lua.create_table();
-	manifestTbl["uniqueId"] = mod.manifest.uniqueId;
-	manifestTbl["name"] = mod.manifest.name;
-	manifestTbl["author"] = mod.manifest.author;
-	manifestTbl["version"] = mod.manifest.version.ToString();
-	manifestTbl["apiVersion"] = kModApiVersion;
-	api["manifest"] = manifestTbl;
+void AttachEventHelpers(const EvBindCtx& ec)
+{
+	sol::table& ev = *ec.ev;
+	ModEventPayload* p = ec.p;
+	ev["cancel"] = [p, ev]() mutable {
+		p->cancelled = true;
+		ev["cancelled"] = true;
+	};
+	ev["setResult"] = [p](int32_t res) {
+		p->overrideResult = true;
+		p->intResult = res;
+	};
+}
+} // namespace
 
-	// 2. log
-	sol::table logTbl = lua.create_table();
+void LuaRuntime::BindLogApi(const BindCtx& c)
+{
+	sol::table logTbl = mLua->create_table();
+	const std::string modId = *c.modId;
 	logTbl["trace"] = [modId](sol::variadic_args va) {
 		std::string s;
 		for (auto v : va) { if (!s.empty()) s += " "; s += v.as<std::string>(); }
@@ -290,13 +313,16 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 	logTbl["info"]  = [modId](const std::string& msg) { ModLogger::Instance().Info(modId, msg); };
 	logTbl["warn"]  = [modId](const std::string& msg) { ModLogger::Instance().Warn(modId, msg); };
 	logTbl["error"] = [modId](const std::string& msg) { ModLogger::Instance().Error(modId, msg); };
-	api["log"] = logTbl;
+	(*c.api)["log"] = logTbl;
+}
 
-	// 3. config + saveConfig
-	sol::table cfgTbl = config.is_object() ? JsonToLua(lua, config).as<sol::table>() : lua.create_table();
-	mModConfigs[normModId] = cfgTbl;
-	api["config"] = cfgTbl;
-	api["saveConfig"] = [this, modId, normModId]() -> bool {
+void LuaRuntime::BindConfigApi(const BindCtx& c)
+{
+	const std::string modId = *c.modId;
+	const std::string normModId = *c.normId;
+	mModConfigs[normModId] = *c.cfgTbl;
+	(*c.api)["config"] = *c.cfgTbl;
+	(*c.api)["saveConfig"] = [this, modId, normModId]() -> bool {
 		auto it = mModConfigs.find(normModId);
 		if (it == mModConfigs.end()) return false;
 		nlohmann::json j = LuaToJson(it->second);
@@ -308,20 +334,25 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 		out << j.dump(2) << "\n";
 		return out.good();
 	};
+}
 
-	// 4. i18n
-	sol::table i18nDict = LoadI18nTable(modId, language);
-	sol::table i18nTbl = lua.create_table();
-	i18nTbl["language"] = language;
+void LuaRuntime::BindI18nApi(const BindCtx& c)
+{
+	sol::table i18nDict = LoadI18nTable(*c.modId, *c.lang);
+	sol::table i18nTbl = mLua->create_table();
+	i18nTbl["language"] = *c.lang;
 	i18nTbl["get"] = [i18nDict](const std::string& key, sol::optional<std::string> fallback) -> std::string {
 		sol::optional<std::string> found = i18nDict[key];
 		if (found) return *found;
 		return fallback.value_or(key);
 	};
-	api["i18n"] = i18nTbl;
+	(*c.api)["i18n"] = i18nTbl;
+}
 
-	// 5. storage (persistent per-mod JSON)
-	sol::table storageTbl = lua.create_table();
+void LuaRuntime::BindStorageApi(const BindCtx& c)
+{
+	const std::string modId = *c.modId;
+	sol::table storageTbl = mLua->create_table();
 	storageTbl["load"] = [this, modId]() -> sol::object {
 		std::string path = ModEngine::Instance().GetModDataPath(modId);
 		std::ifstream in(path, std::ios::binary);
@@ -345,10 +376,13 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 		out << LuaToJson(val).dump(2) << "\n";
 		return out.good();
 	};
-	api["storage"] = storageTbl;
+	(*c.api)["storage"] = storageTbl;
+}
 
-	// 6. events
-	sol::table eventsTbl = lua.create_table();
+void LuaRuntime::BindEventsApi(const BindCtx& c)
+{
+	const std::string modId = *c.modId;
+	sol::table eventsTbl = mLua->create_table();
 	eventsTbl["on"] = [this, modId](const std::string& eventName, sol::protected_function cb, sol::optional<sol::table> opts) -> uint64_t {
 		auto evType = EventBus::ParseEventName(eventName);
 		if (!evType)
@@ -373,7 +407,6 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 			ev["floatA"] = p.floatA;
 			ev["floatB"] = p.floatB;
 			ev["text"] = p.text;
-			// Friendly domain aliases
 			ev["col"] = p.intA;
 			ev["row"] = p.intB;
 			ev["damage"] = p.intA;
@@ -382,14 +415,7 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 			ev["zombieType"] = p.intB;
 			ev["x"] = p.intA;
 			ev["y"] = p.intB;
-			ev["cancel"] = [&p, ev]() mutable {
-				p.cancelled = true;
-				ev["cancelled"] = true;
-			};
-			ev["setResult"] = [&p](int32_t res) {
-				p.overrideResult = true;
-				p.intResult = res;
-			};
+			AttachEventHelpers(EvBindCtx{&ev, &p});
 
 			LuaWatchdogGuard guard(L.lua_state(), watchdog);
 			sol::protected_function_result r = cb(ev);
@@ -398,7 +424,6 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 				sol::error err = r;
 				throw std::runtime_error(err.what());
 			}
-			// Sync mutable fields back to C++ payload
 			if (ev["cancelled"].is<bool>()) p.cancelled = ev["cancelled"].get<bool>();
 			if (ev["damage"].is<int32_t>() && p.type == EventType::ZombieDamaged)
 				p.intA = ev["damage"].get<int32_t>();
@@ -411,10 +436,14 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 		}, prio);
 	};
 	eventsTbl["off"] = [](uint64_t subId) { EventBus::Instance().Unsubscribe(subId); };
-	api["events"] = eventsTbl;
+	(*c.api)["events"] = eventsTbl;
+}
 
-	// 7. registry (custom plants/zombies/projectiles/fusions + mod-to-mod GetApi/ExposeApi)
-	sol::table regTbl = lua.create_table();
+void LuaRuntime::BindRegistryApi(const BindCtx& c)
+{
+	const std::string modId = *c.modId;
+	const std::string normModId = *c.normId;
+	sol::table regTbl = mLua->create_table();
 	regTbl["exposeApi"] = [this, normModId](sol::object exported) {
 		mExposedApis[normModId] = exported;
 	};
@@ -480,10 +509,13 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 	};
 	regTbl["resolveSeed"] = [](const std::string& name) { return ModRegistry::Instance().ResolveSeedId(name); };
 	regTbl["resolveZombie"] = [](const std::string& name) { return ModRegistry::Instance().ResolveZombieId(name); };
-	api["registry"] = regTbl;
+	(*c.api)["registry"] = regTbl;
+}
 
-	// 8. status effects & entity mod data
-	sol::table statusTbl = lua.create_table();
+void LuaRuntime::BindStatusDataApi(const BindCtx& c)
+{
+	const std::string modId = *c.modId;
+	sol::table statusTbl = mLua->create_table();
 	statusTbl["apply"] = [modId](int kind, uint32_t entityId, const std::string& effectId, int32_t duration, sol::optional<int32_t> stacks) {
 		return StatusEffectEngine::Instance().Apply(
 			EntityKey{static_cast<EntityKind>(kind), entityId}, effectId, duration, stacks.value_or(1), modId);
@@ -494,19 +526,22 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 	statusTbl["has"] = [](int kind, uint32_t entityId, const std::string& effectId) {
 		return StatusEffectEngine::Instance().HasEffect(EntityKey{static_cast<EntityKind>(kind), entityId}, effectId);
 	};
-	api["status"] = statusTbl;
+	(*c.api)["status"] = statusTbl;
 
-	sol::table dataTbl = lua.create_table();
+	sol::table dataTbl = mLua->create_table();
 	dataTbl["set"] = [](int kind, uint32_t entityId, const std::string& field, sol::object val) {
 		EntityModDataStore::Instance().Set(EntityKey{static_cast<EntityKind>(kind), entityId}, field, LuaToJson(val));
 	};
 	dataTbl["get"] = [this](int kind, uint32_t entityId, const std::string& field) -> sol::object {
 		return JsonToLua(*mLua, EntityModDataStore::Instance().Get(EntityKey{static_cast<EntityKind>(kind), entityId}, field));
 	};
-	api["data"] = dataTbl;
+	(*c.api)["data"] = dataTbl;
+}
 
-	// 9. console
-	sol::table consoleTbl = lua.create_table();
+void LuaRuntime::BindConsoleApi(const BindCtx& c)
+{
+	const std::string modId = *c.modId;
+	sol::table consoleTbl = mLua->create_table();
 	consoleTbl["registerCommand"] = [this, modId](const std::string& name, const std::string& help, sol::protected_function fn) {
 		int watchdog = mWatchdogLimit;
 		ModConsole::Instance().RegisterCommand(modId, name, help, [this, fn, watchdog](const std::vector<std::string>& args) -> std::string {
@@ -524,10 +559,12 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 		});
 	};
 	consoleTbl["exec"] = [](const std::string& cmd) { return ModConsole::Instance().Execute(cmd); };
-	api["console"] = consoleTbl;
+	(*c.api)["console"] = consoleTbl;
+}
 
-	// 10. live board / audio / draw bindings (safe no-op if headless)
-	sol::table boardTbl = lua.create_table();
+void LuaRuntime::BindBoardApi(const BindCtx& c)
+{
+	sol::table boardTbl = mLua->create_table();
 	boardTbl["getState"] = [this]() -> sol::table {
 		sol::table t = mLua->create_table();
 		auto* b = GetActiveGameBridge();
@@ -605,9 +642,12 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 		}
 		return out;
 	};
-	api["board"] = boardTbl;
+	(*c.api)["board"] = boardTbl;
+}
 
-	sol::table drawTbl = lua.create_table();
+void LuaRuntime::BindDrawAudioApi(const BindCtx& c)
+{
+	sol::table drawTbl = mLua->create_table();
 	drawTbl["fillRect"] = [](int32_t x, int32_t y, int32_t w, int32_t h, uint32_t rgba) {
 		if (gGameBridge) gGameBridge->DrawFillRect(x, y, w, h, rgba);
 	};
@@ -623,12 +663,53 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 	drawTbl["healthBar"] = [](int32_t x, int32_t y, int32_t w, int32_t h, float ratio, uint32_t fg, uint32_t bg) {
 		if (gGameBridge) gGameBridge->DrawHealthBar(x, y, w, h, ratio, fg, bg);
 	};
-	api["draw"] = drawTbl;
+	(*c.api)["draw"] = drawTbl;
 
-	sol::table audioTbl = lua.create_table();
+	sol::table audioTbl = mLua->create_table();
 	audioTbl["playSound"] = [](const std::string& id) { return gGameBridge ? gGameBridge->PlaySound(id) : false; };
 	audioTbl["playMusic"] = [](const std::string& id) { return gGameBridge ? gGameBridge->PlayCustomMusic(id) : false; };
-	api["audio"] = audioTbl;
+	(*c.api)["audio"] = audioTbl;
+}
+
+void LuaRuntime::BindRequireFn(const BindCtx& c)
+{
+	const std::string id = *c.modId;
+	const std::string normId = *c.normId;
+	(*c.env)["require"] = [this, id, normId](const std::string& modName) -> sol::object {
+		auto it = mModEnvs.find(normId);
+		if (it == mModEnvs.end()) return sol::make_object(*mLua, sol::nil);
+		return LoadModModule(id, it->second, modName);
+	};
+}
+
+sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::json& config, const std::string& language)
+{
+	sol::state& lua = *mLua;
+	const std::string modId = mod.manifest.uniqueId;
+	const std::string normModId = NormalizeModId(modId);
+
+	sol::table api = lua.create_table();
+
+	sol::table manifestTbl = lua.create_table();
+	manifestTbl["uniqueId"] = mod.manifest.uniqueId;
+	manifestTbl["name"] = mod.manifest.name;
+	manifestTbl["author"] = mod.manifest.author;
+	manifestTbl["version"] = mod.manifest.version.ToString();
+	manifestTbl["apiVersion"] = kModApiVersion;
+	api["manifest"] = manifestTbl;
+
+	sol::table cfgTbl = config.is_object() ? JsonToLua(lua, config).as<sol::table>() : lua.create_table();
+	BindCtx ctx{&api, nullptr, &cfgTbl, &modId, &normModId, &language};
+	BindLogApi(ctx);
+	BindConfigApi(ctx);
+	BindI18nApi(ctx);
+	BindStorageApi(ctx);
+	BindEventsApi(ctx);
+	BindRegistryApi(ctx);
+	BindStatusDataApi(ctx);
+	BindConsoleApi(ctx);
+	BindBoardApi(ctx);
+	BindDrawAudioApi(ctx);
 
 	return api;
 }
@@ -661,11 +742,8 @@ bool LuaRuntime::LoadModScript(const ModEntry& mod, const nlohmann::json& config
 	sol::environment env(lua, sol::create, lua.globals());
 	sol::table modApi = BuildModApiObject(mod, config, language);
 	env["mod"] = modApi;
-	env["require"] = [this, id = mod.manifest.uniqueId, normId](const std::string& modName) -> sol::object {
-		auto it = mModEnvs.find(normId);
-		if (it == mModEnvs.end()) return sol::make_object(*mLua, sol::nil);
-		return LoadModModule(id, it->second, modName);
-	};
+	BindCtx reqCtx{nullptr, &env, nullptr, &mod.manifest.uniqueId, &normId, nullptr};
+	BindRequireFn(reqCtx);
 	mModEnvs[normId] = env;
 
 	std::string src(bytes.begin(), bytes.end());

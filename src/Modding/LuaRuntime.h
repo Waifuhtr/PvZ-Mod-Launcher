@@ -26,6 +26,7 @@ public:
 	static constexpr int kDefaultWatchdogInstructions = 500000;
 
 	static LuaRuntime& Instance();
+	~LuaRuntime();
 
 	void Initialize();
 	void Shutdown();
@@ -51,6 +52,20 @@ private:
 	sol::table BuildModApiObject(const ModEntry& mod, const nlohmann::json& config, const std::string& language);
 	sol::table LoadI18nTable(const std::string& modId, const std::string& language);
 	sol::object LoadModModule(const std::string& modId, sol::environment& env, const std::string& moduleName);
+
+	// Short-signature helpers so Sol2 GC metatable keys never truncate/collide on GCC/Clang
+	struct BindCtx;
+	void BindLogApi(const BindCtx& c);
+	void BindConfigApi(const BindCtx& c);
+	void BindI18nApi(const BindCtx& c);
+	void BindStorageApi(const BindCtx& c);
+	void BindEventsApi(const BindCtx& c);
+	void BindRegistryApi(const BindCtx& c);
+	void BindStatusDataApi(const BindCtx& c);
+	void BindConsoleApi(const BindCtx& c);
+	void BindBoardApi(const BindCtx& c);
+	void BindDrawAudioApi(const BindCtx& c);
+	void BindRequireFn(const BindCtx& c);
 
 	std::unique_ptr<sol::state> mLua;
 	bool mInitialized = false;
