@@ -42,6 +42,10 @@
 #include "../Resources.h"
 #include "Common.h"
 #include "Reanimator.h"
+#ifdef PVZP_MODDING
+#include "Modding/ModEngine.h"
+#include "Modding/ModVfs.h"
+#endif
 
 constinit const DefSymbol gTrailFlagDefSymbols[] = {
 	{ .mSymbolValue = 0, .mSymbolName = "Loops" },                 { .mSymbolValue = -1, .mSymbolName = nullptr }
@@ -635,6 +639,13 @@ std::string DefinitionGetCompiledFilePathFromXMLFilePath(const std::string& theX
 static std::string DefinitionGetCompiledCacheFullPath(const std::string& theCompiledFilePath)
 {
 	std::string aCacheRoot = (sizeof(void*) == 8) ? "cache64/" : "cache32/";
+#ifdef PVZP_MODDING
+	const std::string& aModHash = PvzMod::ModEngine::Instance().ProfileCacheHash();
+	if (!aModHash.empty() && aModHash != "vanilla")
+	{
+		aCacheRoot += "mods_" + aModHash + "/";
+	}
+#endif
 	return GetAppDataPath(aCacheRoot + theCompiledFilePath);
 }
 
@@ -1359,6 +1370,23 @@ bool DefinitionCompileAndLoad(const std::string& theXMLFilePath, const DefMap* t
 #endif
 
 	std::string aCompiledFilePath = DefinitionGetCompiledFilePathFromXMLFilePath(theXMLFilePath);
+
+#ifdef PVZP_MODDING
+	// Modded reanim/particle XML must never be shadowed by stale vanilla compiled/ blobs inside main.pak.
+	const bool aIsModdedXml = PvzMod::ModVfs::Instance().IsModded(theXMLFilePath);
+	if (aIsModdedXml)
+	{
+		std::string aModCachePath = DefinitionGetCompiledCacheFullPath(aCompiledFilePath);
+		std::error_code aCacheEc;
+		if (std::filesystem::exists(Sexy::PathFromU8(aModCachePath), aCacheEc) &&
+			DefinitionReadCompiledFile(aCompiledFilePath, theDefMap, theDefinition))
+		{
+			return true;
+		}
+		if (DefinitionCompileFile(theXMLFilePath, aCompiledFilePath, theDefMap, theDefinition))
+			return true;
+	}
+#endif
 
 	const bool aShouldTryCompiled = !aRequireCompiledUpToDate || DefinitionIsCompiled(theXMLFilePath);
 	if (aShouldTryCompiled && DefinitionReadCompiledFile(aCompiledFilePath, theDefMap, theDefinition))

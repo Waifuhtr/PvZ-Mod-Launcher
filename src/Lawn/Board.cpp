@@ -26,6 +26,12 @@
 #include <memory>
 #include <iterator>
 #include "Board.h"
+#ifdef PVZP_MODDING
+#include "../Modding/EventBus.h"
+#include "../Modding/ModRegistry.h"
+#include "../Modding/StatusEffectEngine.h"
+namespace PvzMod { void SetCurrentDrawGraphics(Sexy::Graphics* g) noexcept; }
+#endif
 #include "ZenGarden.h"
 #include "Coin.h"
 #include "Plant.h"
@@ -1348,6 +1354,10 @@ void Board::GetZenButtonRect(GameObjectType theObjectType, Rect& theRect)
 
 void Board::InitLevel()
 {
+#ifdef PVZP_MODDING
+	PvzMod::StatusEffectEngine::Instance().ClearAllActive();
+	PvzMod::EntityModDataStore::Instance().ClearAll();
+#endif
 	mMainCounter = 0;
 	mBoardUpdateCounter = 0;
 	mEnableGraveStones = false;
@@ -1656,6 +1666,17 @@ void Board::StartLevel()
 	mCoinBankFadeCount = 0;
 	mApp->mLastLevelStats->Reset();
 	mChallenge->StartLevel();
+#ifdef PVZP_MODDING
+	if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::LevelStarted))
+	{
+		PvzMod::ModEventPayload ev{};
+		ev.type = PvzMod::EventType::LevelStarted;
+		ev.board = this;
+		ev.intA = mLevel;
+		ev.intB = static_cast<int32_t>(mBackground);
+		PvzMod::EventBus::Instance().Dispatch(ev);
+	}
+#endif
 
 	// the unsigned underflow below is intentional
 	unsigned int aSurvivalStage = mApp->mGameMode - GAMEMODE_SURVIVAL_ENDLESS_STAGE_1;
@@ -2096,9 +2117,42 @@ void Board::DoPlantingEffects(int theGridX, int theGridY, Plant* thePlant)
 
 Plant* Board::AddPlant(int theGridX, int theGridY, SeedType theSeedType, SeedType theImitaterType)
 {
+#ifdef PVZP_MODDING
+	// Check declarative PvZ Fusion recipes when planting onto an existing plant
+	if (Plant* aExisting = GetTopPlantAt(theGridX, theGridY, PlantPriority::TOPPLANT_ONLY_NORMAL_POSITION))
+	{
+		if (const auto* aFusion = PvzMod::ModRegistry::Instance().FindFusion(
+			static_cast<int32_t>(aExisting->mSeedType), static_cast<int32_t>(theSeedType)))
+		{
+			aExisting->Die();
+			theSeedType = static_cast<SeedType>(aFusion->resultSeed);
+			if (aFusion->particleEffect >= 0 && aFusion->particleEffect < static_cast<int32_t>(ParticleEffect::NUM_PARTICLES))
+			{
+				mApp->AddPvzpParticle(
+					static_cast<float>(GridToPixelX(theGridX, theGridY) + 40),
+					static_cast<float>(GridToPixelY(theGridX, theGridY) + 40),
+					MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, theGridY, 0),
+					static_cast<ParticleEffect>(aFusion->particleEffect));
+			}
+		}
+	}
+#endif
 	Plant* aPlant = NewPlant(theGridX, theGridY, theSeedType, theImitaterType);
 	DoPlantingEffects(theGridX, theGridY, aPlant);
 	mChallenge->PlantAdded(aPlant);
+#ifdef PVZP_MODDING
+	if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::PlantPlanted))
+	{
+		PvzMod::ModEventPayload ev{};
+		ev.type = PvzMod::EventType::PlantPlanted;
+		ev.board = this;
+		ev.plant = aPlant;
+		ev.intA = theGridX;
+		ev.intB = theGridY;
+		ev.intC = static_cast<int32_t>(theSeedType);
+		PvzMod::EventBus::Instance().Dispatch(ev);
+	}
+#endif
 
 	int aSunPlantsCount = CountPlantByType(SeedType::SEED_SUNSHROOM) + CountPlantByType(SeedType::SEED_SUNFLOWER);
 	if (aSunPlantsCount > mMaxSunPlants)
@@ -2648,6 +2702,19 @@ Zombie* Board::AddZombieInRow(ZombieType theZombieType, int theRow, int theFromW
 	bool aVariant = !Rand(5);
 	Zombie* aZombie = mZombies.DataArrayAlloc();
 	aZombie->ZombieInitialize(theRow, theZombieType, aVariant, nullptr, theFromWave);
+#ifdef PVZP_MODDING
+	if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::ZombieSpawned))
+	{
+		PvzMod::ModEventPayload ev{};
+		ev.type = PvzMod::EventType::ZombieSpawned;
+		ev.board = this;
+		ev.zombie = aZombie;
+		ev.intA = static_cast<int32_t>(ZombieGetID(aZombie));
+		ev.intB = static_cast<int32_t>(theZombieType);
+		ev.intC = theRow;
+		PvzMod::EventBus::Instance().Dispatch(ev);
+	}
+#endif
 	if (theZombieType == ZombieType::ZOMBIE_BOBSLED && aZombie->IsOnBoard())
 	{
 		for (int _i = 0; _i < 3; _i++)
@@ -2717,6 +2784,29 @@ PlantingReason Board::CanPlantAt(int theGridX, int theGridY, SeedType theSeedTyp
 	{
 		return PlantingReason::PLANTING_NOT_HERE;
 	}
+
+#ifdef PVZP_MODDING
+	if (Plant* aExisting = GetTopPlantAt(theGridX, theGridY, PlantPriority::TOPPLANT_ONLY_NORMAL_POSITION))
+	{
+		if (PvzMod::ModRegistry::Instance().FindFusion(
+			static_cast<int32_t>(aExisting->mSeedType), static_cast<int32_t>(theSeedType)) != nullptr)
+		{
+			return PlantingReason::PLANTING_OK;
+		}
+	}
+	if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::CanPlantAt))
+	{
+		PvzMod::ModEventPayload ev{};
+		ev.type = PvzMod::EventType::CanPlantAt;
+		ev.board = this;
+		ev.intA = theGridX;
+		ev.intB = theGridY;
+		ev.intC = static_cast<int32_t>(theSeedType);
+		PvzMod::EventBus::Instance().Dispatch(ev);
+		if (ev.cancelled) return PlantingReason::PLANTING_NOT_HERE;
+		if (ev.overrideResult) return static_cast<PlantingReason>(ev.intResult);
+	}
+#endif
 
 	PlantingReason aReason = mChallenge->CanPlantAt(theGridX, theGridY, theSeedType);
 	if (aReason != PlantingReason::PLANTING_OK || Challenge::IsZombieSeedType(theSeedType))
@@ -5076,6 +5166,18 @@ void Board::ZombiesWon(Zombie* theZombie)
 {
 	if (mApp->mGameScene == GameScenes::SCENE_ZOMBIES_WON)
 		return;
+
+#ifdef PVZP_MODDING
+	if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::ZombiesWon))
+	{
+		PvzMod::ModEventPayload ev{};
+		ev.type = PvzMod::EventType::ZombiesWon;
+		ev.board = this;
+		ev.zombie = theZombie;
+		PvzMod::EventBus::Instance().Dispatch(ev);
+		if (ev.cancelled) return;
+	}
+#endif
 
 	ClearAdvice(AdviceType::ADVICE_NONE);
 	mApp->mBoardResult = BoardResult::BOARDRESULT_LOST;
@@ -7511,6 +7613,18 @@ void Board::DrawUITop(Graphics* g)
 	mToolTip->Draw(g);
 	DrawDebugText(g);
 	DrawDebugObjectRects(g);
+#ifdef PVZP_MODDING
+	if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::HudDraw))
+	{
+		PvzMod::SetCurrentDrawGraphics(g);
+		PvzMod::ModEventPayload ev{};
+		ev.type = PvzMod::EventType::HudDraw;
+		ev.board = this;
+		ev.graphics = g;
+		PvzMod::EventBus::Instance().Dispatch(ev);
+		PvzMod::SetCurrentDrawGraphics(nullptr);
+	}
+#endif
 }
 
 void Board::Draw(Graphics* g)
@@ -7543,6 +7657,18 @@ void Board::Draw(Graphics* g)
 
 	mDrawCount++;
 	DrawGameObjects(g);
+#ifdef PVZP_MODDING
+	if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::BoardPostDraw))
+	{
+		PvzMod::SetCurrentDrawGraphics(g);
+		PvzMod::ModEventPayload ev{};
+		ev.type = PvzMod::EventType::BoardPostDraw;
+		ev.board = this;
+		ev.graphics = g;
+		PvzMod::EventBus::Instance().Dispatch(ev);
+		PvzMod::SetCurrentDrawGraphics(nullptr);
+	}
+#endif
 }
 
 void Board::SetMustacheMode(bool theEnableMustache)

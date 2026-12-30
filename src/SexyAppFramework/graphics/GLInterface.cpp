@@ -22,6 +22,9 @@
 #include <SDL3/SDL.h>
 
 #include "graphics/GLInterface.h"
+#ifdef PVZP_MODDING
+namespace PvzMod { int32_t GetViewportModeSetting() noexcept; }
+#endif
 #include "graphics/GLImage.h"
 #include "graphics/Graphics.h"
 #include "graphics/MemoryImage.h"
@@ -720,16 +723,41 @@ void GLInterface::UpdateViewport()
 
 	vw = width; vh = height;
 
-	// Letterbox to 4:3
-	if (width * 3 > height * 4)
+#ifdef PVZP_MODDING
+	const int32_t aViewportMode = PvzMod::GetViewportModeSetting();
+	if (aViewportMode == 1)
 	{
-		vw = height * 4 / 3;
-		vx = (width - vw) / 2;
+		// Full-screen fill (e.g. 20:9 borderless on Redmi Note 13 4G)
+		vx = 0; vy = 0; vw = width; vh = height;
 	}
-	else if (width * 3 < height * 4)
+	else if (aViewportMode == 2)
 	{
-		vh = width * 3 / 4;
-		vy = (height - vh) / 2;
+		// 16:9 widescreen aspect
+		if (width * 9 > height * 16)
+		{
+			vw = height * 16 / 9;
+			vx = (width - vw) / 2;
+		}
+		else if (width * 9 < height * 16)
+		{
+			vh = width * 9 / 16;
+			vy = (height - vh) / 2;
+		}
+	}
+	else
+#endif
+	{
+		// Letterbox to 4:3
+		if (width * 3 > height * 4)
+		{
+			vw = height * 4 / 3;
+			vx = (width - vw) / 2;
+		}
+		else if (width * 3 < height * 4)
+		{
+			vh = width * 3 / 4;
+			vy = (height - vh) / 2;
+		}
 	}
 
 	glViewport(vx, vy, vw, vh);

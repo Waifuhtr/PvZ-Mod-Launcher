@@ -45,6 +45,10 @@
 #include <type_traits>
 #include <vector>
 #include "../../PvzpLib/PvzpLog.h"
+#ifdef PVZP_MODDING
+#include "../../Modding/ModSaveSerializer.h"
+#include "../../Modding/EventBus.h"
+#endif
 
 static constexpr const char* FILE_COMPILE_TIME_STRING = "Jul  2 201011:47:03"; // save files are tied to this exact timestamp string
 static constexpr const uint32_t SAVE_FILE_MAGIC_NUMBER = 0xFEEDDEAD;
@@ -2014,6 +2018,19 @@ static bool WriteChunkV4(std::vector<uint8_t>& thePayload, uint32_t theChunkType
 
 static bool ReadChunkV4(uint32_t theChunkType, const uint8_t* theData, size_t theSize, Board* theBoard)
 {
+#ifdef PVZP_MODDING
+	if (theChunkType == PvzMod::kSaveChunkModMetadata)
+	{
+		PvzMod::SaveIdRemapTable aRemap;
+		PvzMod::ModSaveSerializer::ParseMetadataChunk(theData, theSize, aRemap);
+		return true;
+	}
+	if (theChunkType == PvzMod::kSaveChunkModData)
+	{
+		PvzMod::ModSaveSerializer::ParseModDataChunk(theData, theSize);
+		return true;
+	}
+#endif
 	ChunkSyncFn aSyncFn = GetChunkSyncFn(theChunkType);
 	if (!aSyncFn)
 		return true;
@@ -2787,6 +2804,16 @@ bool LawnSaveGame(Board* theBoard, const std::string& theFilePath)
 	if (!WriteChunkV4(aPayload, SAVE4_CHUNK_SEEDPACKETS, theBoard)) return false;
 	if (!WriteChunkV4(aPayload, SAVE4_CHUNK_CHALLENGE, theBoard)) return false;
 	if (!WriteChunkV4(aPayload, SAVE4_CHUNK_MUSIC, theBoard)) return false;
+#ifdef PVZP_MODDING
+	{
+		auto aModMeta = PvzMod::ModSaveSerializer::BuildMetadataChunk();
+		if (!aModMeta.empty())
+			AppendChunk(aPayload, PvzMod::kSaveChunkModMetadata, aModMeta);
+		auto aModData = PvzMod::ModSaveSerializer::BuildModDataChunk();
+		if (!aModData.empty())
+			AppendChunk(aPayload, PvzMod::kSaveChunkModData, aModData);
+	}
+#endif
 
 	SaveFileHeaderV4 aHeader{};
 	memcpy(aHeader.mMagic, SAVE_FILE_MAGIC_V4, sizeof(aHeader.mMagic));

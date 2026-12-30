@@ -35,6 +35,11 @@
 #include <algorithm>
 #include "../PvzpLib/PvzpCommon.h"
 #include "graphics/Graphics.h"
+#ifdef PVZP_MODDING
+#include "../Modding/EventBus.h"
+#include "../Modding/ModRegistry.h"
+#include "../Modding/StatusEffectEngine.h"
+#endif
 
 constinit const ProjectileDefinition gProjectileDefinition[] = {
 	{ .mProjectileType = ProjectileType::PROJECTILE_PEA, .mImageRow = 0, .mDamage = 20 },
@@ -824,6 +829,41 @@ void Projectile::PlayImpactSound(Zombie* theZombie)
 
 void Projectile::DoImpact(Zombie* theZombie)
 {
+#ifdef PVZP_MODDING
+	if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::ProjectileHit))
+	{
+		PvzMod::ModEventPayload ev{};
+		ev.type = PvzMod::EventType::ProjectileHit;
+		ev.board = mBoard;
+		ev.projectile = this;
+		ev.zombie = theZombie;
+		ev.intA = static_cast<int32_t>(mPosX);
+		ev.intB = mRow;
+		ev.intC = static_cast<int32_t>(mProjectileType);
+		PvzMod::EventBus::Instance().Dispatch(ev);
+		if (ev.cancelled)
+		{
+			Die();
+			return;
+		}
+	}
+	if (theZombie && mBoard)
+	{
+		if (const auto* aProjRec = PvzMod::ModRegistry::Instance().FindProjectile(static_cast<int32_t>(mProjectileType)))
+		{
+			if (!aProjRec->statusEffectId.empty() && aProjRec->statusDurationTicks > 0)
+			{
+				uint32_t aZid = static_cast<uint32_t>(mBoard->ZombieGetID(theZombie));
+				PvzMod::StatusEffectEngine::Instance().Apply(
+					{PvzMod::EntityKind::Zombie, aZid},
+					aProjRec->statusEffectId,
+					aProjRec->statusDurationTicks,
+					1,
+					aProjRec->ownerModId);
+			}
+		}
+	}
+#endif
 	PlayImpactSound(theZombie);
 
 	if (IsSplashDamage(theZombie))
@@ -1233,6 +1273,16 @@ void Projectile::ConvertToPea(int theGridX)
 
 const ProjectileDefinition& Projectile::GetProjectileDef()
 {
+#ifdef PVZP_MODDING
+	if (const auto* aRec = PvzMod::ModRegistry::Instance().FindProjectile(static_cast<int32_t>(mProjectileType)))
+	{
+		static thread_local ProjectileDefinition sModPDef{};
+		sModPDef.mProjectileType = mProjectileType;
+		sModPDef.mImageRow = 0;
+		sModPDef.mDamage = aRec->damage;
+		return sModPDef;
+	}
+#endif
 	const ProjectileDefinition& aProjectileDef = gProjectileDefinition[mProjectileType];
 	PVZP_ASSERT(aProjectileDef.mProjectileType == mProjectileType);
 

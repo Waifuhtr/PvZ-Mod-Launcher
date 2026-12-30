@@ -35,6 +35,7 @@
 #include <memory>
 #include <array>
 #include <span>
+#include <vector>
 #include "FileSystem.h"
 
 class PakCollection;
@@ -94,6 +95,9 @@ struct PFILE
 	const PakRecord*		mRecord;
 	int						mPos;
 	FILE*					mFP;
+#ifdef PVZP_MODDING
+	std::shared_ptr<const std::vector<uint8_t>> mVfsData;
+#endif
 #ifdef PVZP_LOW_MEMORY
 	static constexpr int	BUFFER_SIZE = 8192;
 	std::array<uint8_t, BUFFER_SIZE>	mBuffer;
@@ -129,7 +133,7 @@ public:
 
 	bool					AddPakFile(const std::string& theFileName);
 	const PakRecord*		FindRecord(std::string_view theFileName) const;
-	bool					Contains(std::string_view theFileName) const { return FindRecord(theFileName) != nullptr; }
+	bool					Contains(std::string_view theFileName) const;
 	PFILE*					FOpen(const char* theFileName, const char* theAccess) override;
 	int						FClose(PFILE* theFile) override;
 	int						FSeek(PFILE* theFile, long theOffset, int theOrigin) override;

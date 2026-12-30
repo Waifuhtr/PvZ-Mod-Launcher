@@ -45,6 +45,11 @@
 #include "Widget/AchievementsScreen.h"
 #include <algorithm>
 #include <format>
+#ifdef PVZP_MODDING
+#include "../Modding/EventBus.h"
+#include "../Modding/ModRegistry.h"
+#include "../Modding/StatusEffectEngine.h"
+#endif
 
 constinit const PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
 	{ .mSeedType = SeedType::SEED_PEASHOOTER,        .mPlantImage = nullptr, .mReanimationType = ReanimationType::REANIM_PEASHOOTER,    .mPacketIndex = 0,  .mSeedCost = 100, .mRefreshTime = 750,    .mSubClass = PlantSubClass::SUBCLASS_SHOOTER, .mLaunchRate = 150,  .mPlantName = "PEASHOOTER" },
@@ -157,6 +162,13 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 	mPottedPlantIndex = -1;
 	mLaunchRate = aPlantDef.mLaunchRate;
 	mSubclass = aPlantDef.mSubClass;
+#ifdef PVZP_MODDING
+	if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedType)))
+	{
+		if (aModPlant->maxHealth > 0)
+			mPlantHealth = aModPlant->maxHealth;
+	}
+#endif
 	mRenderOrder = CalcRenderOrder();
 
 	Reanimation* aBodyReanim = nullptr;
@@ -4476,6 +4488,22 @@ void Plant::CobCannonFire(int theTargetX, int theTargetY)
 
 void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon)
 {
+#ifdef PVZP_MODDING
+	if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::PlantFiring))
+	{
+		PvzMod::ModEventPayload ev{};
+		ev.type = PvzMod::EventType::PlantFiring;
+		ev.board = mBoard;
+		ev.plant = this;
+		ev.zombie = theTargetZombie;
+		ev.intA = mPlantCol;
+		ev.intB = theRow;
+		ev.intC = static_cast<int32_t>(mSeedType);
+		ev.flags = static_cast<uint32_t>(thePlantWeapon);
+		PvzMod::EventBus::Instance().Dispatch(ev);
+		if (ev.cancelled) return;
+	}
+#endif
 	if (mSeedType == SeedType::SEED_FUMESHROOM)
 	{
 		DoRowAreaDamage(20, 2U);
@@ -4940,6 +4968,25 @@ void Plant::Die()
 
 	mDead = true;
 	RemoveEffects();
+#ifdef PVZP_MODDING
+	if (mBoard)
+	{
+		uint32_t aId = static_cast<uint32_t>(mBoard->mPlants.DataArrayGetID(this));
+		if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::PlantDied))
+		{
+			PvzMod::ModEventPayload ev{};
+			ev.type = PvzMod::EventType::PlantDied;
+			ev.board = mBoard;
+			ev.plant = this;
+			ev.intA = mPlantCol;
+			ev.intB = mRow;
+			ev.intC = static_cast<int32_t>(mSeedType);
+			PvzMod::EventBus::Instance().Dispatch(ev);
+		}
+		PvzMod::StatusEffectEngine::Instance().ClearEntity({PvzMod::EntityKind::Plant, aId});
+		PvzMod::EntityModDataStore::Instance().ClearEntity({PvzMod::EntityKind::Plant, aId});
+	}
+#endif
 
 	if (!Plant::IsFlying(mSeedType) && IsOnBoard())
 	{
@@ -4964,6 +5011,24 @@ void Plant::Die()
 
 const PlantDefinition& GetPlantDefinition(SeedType theSeedType)
 {
+#ifdef PVZP_MODDING
+	if (const auto* aRec = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedType)))
+	{
+		static thread_local PlantDefinition sModDef{};
+		sModDef.mSeedType = theSeedType;
+		sModDef.mPlantImage = nullptr;
+		sModDef.mReanimationType = (aRec->reanimationType >= 0)
+			? static_cast<ReanimationType>(aRec->reanimationType)
+			: ReanimationType::REANIM_PEASHOOTER;
+		sModDef.mPacketIndex = aRec->packetIndex;
+		sModDef.mSeedCost = aRec->cost;
+		sModDef.mRefreshTime = aRec->refreshTime;
+		sModDef.mSubClass = static_cast<PlantSubClass>(aRec->subClass);
+		sModDef.mLaunchRate = aRec->launchRate;
+		sModDef.mPlantName = aRec->displayName.c_str();
+		return sModDef;
+	}
+#endif
 	PVZP_ASSERT(theSeedType >= 0 && theSeedType < static_cast<int>(SeedType::NUM_SEED_TYPES));
 	PVZP_ASSERT(gPlantDefs[theSeedType].mSeedType == theSeedType);
 

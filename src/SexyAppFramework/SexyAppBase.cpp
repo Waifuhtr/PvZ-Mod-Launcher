@@ -43,6 +43,9 @@
 #include <tuple>
 #include <format>
 #include "FileSystem.h"
+#ifdef PVZP_MODDING
+#include "Modding/ModEngine.h"
+#endif
 
 #include <SDL3/SDL.h>
 
@@ -2883,6 +2886,10 @@ void SexyAppBase::Init()
 	{
 		SetAppDataFolder(GetResourcePath("savedata"));
 	}
+
+#ifdef PVZP_MODDING
+	PvzMod::ModEngine::Instance().Bootstrap(GetResourceFolder(), GetAppDataFolder());
+#endif
 
 	ReadFromRegistry();
 

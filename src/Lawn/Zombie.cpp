@@ -47,6 +47,11 @@
 #include <algorithm>
 #include <iterator>
 #include "graphics/Graphics.h"
+#ifdef PVZP_MODDING
+#include "../Modding/EventBus.h"
+#include "../Modding/ModRegistry.h"
+#include "../Modding/StatusEffectEngine.h"
+#endif
 
 constexpr const int ZOMBIE_START_RANDOM_OFFSET = 40;
 constexpr const int BUNGEE_ZOMBIE_HEIGHT = 3000;
@@ -133,6 +138,22 @@ static ZombieType gBossZombieList[] = {
 
 const ZombieDefinition& GetZombieDefinition(ZombieType theZombieType)
 {
+#ifdef PVZP_MODDING
+	if (const auto* aRec = PvzMod::ModRegistry::Instance().FindZombie(static_cast<int32_t>(theZombieType)))
+	{
+		static thread_local ZombieDefinition sModZDef{};
+		sModZDef.mZombieType = theZombieType;
+		sModZDef.mReanimationType = (aRec->reanimationType >= 0)
+			? static_cast<ReanimationType>(aRec->reanimationType)
+			: ReanimationType::REANIM_ZOMBIE;
+		sModZDef.mZombieValue = aRec->zombieValue;
+		sModZDef.mStartingLevel = aRec->startingLevel;
+		sModZDef.mFirstAllowedWave = aRec->firstAllowedWave;
+		sModZDef.mPickWeight = aRec->pickWeight;
+		sModZDef.mZombieName = aRec->displayName.c_str();
+		return sModZDef;
+	}
+#endif
 	PVZP_ASSERT(theZombieType >= 0 && theZombieType < NUM_ZOMBIE_TYPES);
 	PVZP_ASSERT(gZombieDefs[theZombieType].mZombieType == theZombieType);
 
@@ -239,6 +260,14 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 	}
 	PickRandomSpeed();
 	mBodyHealth = 270;
+#ifdef PVZP_MODDING
+	if (const auto* aModZ = PvzMod::ModRegistry::Instance().FindZombie(static_cast<int32_t>(mZombieType)))
+	{
+		if (aModZ->bodyHealth > 0) mBodyHealth = aModZ->bodyHealth;
+		if (aModZ->speedMultiplier > 0.0f && aModZ->speedMultiplier != 1.0f)
+			mVelX *= aModZ->speedMultiplier;
+	}
+#endif
 
 	const ZombieDefinition& aZombieDef = GetZombieDefinition(mZombieType);
 	RenderLayer aRenderLayer = RenderLayer::RENDER_LAYER_ZOMBIE;
@@ -7425,6 +7454,25 @@ void Zombie::BungeeDie()
 
 void Zombie::DieNoLoot()
 {
+#ifdef PVZP_MODDING
+	if (mBoard)
+	{
+		uint32_t aId = static_cast<uint32_t>(mBoard->ZombieGetID(this));
+		if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::ZombieDied))
+		{
+			PvzMod::ModEventPayload ev{};
+			ev.type = PvzMod::EventType::ZombieDied;
+			ev.board = mBoard;
+			ev.zombie = this;
+			ev.intA = static_cast<int32_t>(aId);
+			ev.intB = static_cast<int32_t>(mZombieType);
+			ev.intC = mRow;
+			PvzMod::EventBus::Instance().Dispatch(ev);
+		}
+		PvzMod::StatusEffectEngine::Instance().ClearEntity({PvzMod::EntityKind::Zombie, aId});
+		PvzMod::EntityModDataStore::Instance().ClearEntity({PvzMod::EntityKind::Zombie, aId});
+	}
+#endif
 	StopZombieSound();
 	AttachmentDie(mAttachmentID);
 	mApp->RemoveReanimation(mBodyReanimID);
@@ -7978,6 +8026,31 @@ void Zombie::TakeDamage(int theDamage, unsigned int theDamageFlags)
 {
 	if (mZombiePhase == ZombiePhase::PHASE_JACK_IN_THE_BOX_POPPING || IsDeadOrDying())
 		return;
+
+#ifdef PVZP_MODDING
+	if (mBoard)
+	{
+		uint32_t aId = static_cast<uint32_t>(mBoard->ZombieGetID(this));
+		auto aMods = PvzMod::StatusEffectEngine::Instance().ComputeModifiers({PvzMod::EntityKind::Zombie, aId});
+		if (aMods.damageTakenMultiplier != 1.0f)
+			theDamage = std::max(1, static_cast<int>(theDamage * aMods.damageTakenMultiplier));
+
+		if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::ZombieDamaged))
+		{
+			PvzMod::ModEventPayload ev{};
+			ev.type = PvzMod::EventType::ZombieDamaged;
+			ev.board = mBoard;
+			ev.zombie = this;
+			ev.intA = theDamage;
+			ev.intB = static_cast<int32_t>(mZombieType);
+			ev.intC = mRow;
+			ev.flags = theDamageFlags;
+			PvzMod::EventBus::Instance().Dispatch(ev);
+			if (ev.cancelled) return;
+			theDamage = ev.intA;
+		}
+	}
+#endif
 
 	int aDamageRemaining = theDamage;
 

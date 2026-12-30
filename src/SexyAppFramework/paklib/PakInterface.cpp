@@ -27,6 +27,9 @@
 #include "Common.h"
 #include "PakInterface.h"
 #include "misc/Buffer.h"
+#ifdef PVZP_MODDING
+#include "Modding/ModVfs.h"
+#endif
 
 enum
 {
@@ -70,6 +73,15 @@ const PakRecord* PakInterface::FindRecord(std::string_view theFileName) const
 
 	auto anItr = mPakRecordMap.find(NormalizePakPath(theFileName));
 	return anItr != mPakRecordMap.end() ? &anItr->second : nullptr;
+}
+
+bool PakInterface::Contains(std::string_view theFileName) const
+{
+#ifdef PVZP_MODDING
+	if (PvzMod::ModVfs::Instance().IsModded(theFileName))
+		return true;
+#endif
+	return FindRecord(theFileName) != nullptr;
 }
 
 bool PakInterface::AddPakFile(const std::string& theFileName)
@@ -177,7 +189,7 @@ bool PakInterface::AddPakFile(const std::string& theFileName)
 		aFileTime = static_cast<int64_t>(Sexy::FromLE64(static_cast<uint64_t>(aFileTime)));
 
 		std::string aKey = NormalizePakPath(aName);
-		auto aRecordItr = mPakRecordMap.emplace(aKey, PakRecord()).first;
+		auto aRecordItr = mPakRecordMap.insert_or_assign(aKey, PakRecord()).first;
 		PakRecord* aPakRecord = &aRecordItr->second;
 		aPakRecord->mCollection = aPakCollection;
 		aPakRecord->mFileName = aKey;
@@ -207,6 +219,21 @@ PFILE* PakInterface::FOpen(const char* theFileName, const char* anAccess)
 
 	if (Sexy::StrEqualsIgnoreCase(anAccess, "r") || Sexy::StrEqualsIgnoreCase(anAccess, "rb") || Sexy::StrEqualsIgnoreCase(anAccess, "rt"))
 	{
+#ifdef PVZP_MODDING
+		if (auto aVfsData = PvzMod::ModVfs::Instance().OpenBytes(theFileName))
+		{
+			PFILE* aPFP = new PFILE;
+			aPFP->mRecord = nullptr;
+			aPFP->mPos = 0;
+			aPFP->mFP = nullptr;
+			aPFP->mVfsData = std::move(aVfsData);
+#ifdef PVZP_LOW_MEMORY
+			aPFP->mBufferStart = 0;
+			aPFP->mBufferLen = 0;
+#endif
+			return aPFP;
+		}
+#endif
 		if (const PakRecord* aRecord = FindRecord(theFileName))
 		{
 			PFILE* aPFP = new PFILE;
@@ -238,7 +265,14 @@ PFILE* PakInterface::FOpen(const char* theFileName, const char* anAccess)
 
 int PakInterface::FClose(PFILE* theFile)
 {
-	if (theFile->mRecord == nullptr)
+#ifdef PVZP_MODDING
+	if (theFile->mVfsData)
+	{
+		delete theFile;
+		return 0;
+	}
+#endif
+	if (theFile->mRecord == nullptr && theFile->mFP != nullptr)
 		fclose(theFile->mFP);
 	delete theFile;
 	return 0;
@@ -246,6 +280,21 @@ int PakInterface::FClose(PFILE* theFile)
 
 int PakInterface::FSeek(PFILE* theFile, long theOffset, int theOrigin)
 {
+#ifdef PVZP_MODDING
+	if (theFile->mVfsData)
+	{
+		const int anOffset = static_cast<int>(theOffset);
+		const int aSize = static_cast<int>(theFile->mVfsData->size());
+		if (theOrigin == SEEK_SET)
+			theFile->mPos = anOffset;
+		else if (theOrigin == SEEK_END)
+			theFile->mPos = aSize - anOffset;
+		else if (theOrigin == SEEK_CUR)
+			theFile->mPos += anOffset;
+		theFile->mPos = std::clamp(theFile->mPos, 0, aSize);
+		return 0;
+	}
+#endif
 	if (theFile->mRecord != nullptr)
 	{
 		const int anOffset = static_cast<int>(theOffset);
@@ -268,6 +317,10 @@ int PakInterface::FSeek(PFILE* theFile, long theOffset, int theOrigin)
 
 int PakInterface::FTell(PFILE* theFile)
 {
+#ifdef PVZP_MODDING
+	if (theFile->mVfsData)
+		return theFile->mPos;
+#endif
 	if (theFile->mRecord != nullptr)
 		return theFile->mPos;
 	else
@@ -320,6 +373,20 @@ static size_t ReadRecordBytes(PFILE* theFile, void* thePtr, int theSize)
 
 size_t PakInterface::FRead(void* thePtr, int theElemSize, int theCount, PFILE* theFile)
 {
+#ifdef PVZP_MODDING
+	if (theFile->mVfsData)
+	{
+		const int aReqBytes = theElemSize * theCount;
+		const int aAvail = std::max(0, static_cast<int>(theFile->mVfsData->size()) - theFile->mPos);
+		const int aCopy = std::min(aReqBytes, aAvail);
+		if (aCopy > 0)
+		{
+			memcpy(thePtr, theFile->mVfsData->data() + theFile->mPos, static_cast<size_t>(aCopy));
+			theFile->mPos += aCopy;
+		}
+		return theElemSize > 0 ? static_cast<size_t>(aCopy / theElemSize) : 0;
+	}
+#endif
 	if (theFile->mRecord != nullptr)
 		return ReadRecordBytes(theFile, thePtr, theElemSize*theCount) / theElemSize;
 
@@ -328,6 +395,18 @@ size_t PakInterface::FRead(void* thePtr, int theElemSize, int theCount, PFILE* t
 
 int PakInterface::FGetC(PFILE* theFile)
 {
+#ifdef PVZP_MODDING
+	if (theFile->mVfsData)
+	{
+		while (static_cast<size_t>(theFile->mPos) < theFile->mVfsData->size())
+		{
+			uint8_t aChar = (*theFile->mVfsData)[static_cast<size_t>(theFile->mPos++)];
+			if (aChar != '\r')
+				return aChar;
+		}
+		return EOF;
+	}
+#endif
 	if (theFile->mRecord != nullptr)
 	{
 		for (;;)
@@ -347,6 +426,13 @@ int PakInterface::FGetC(PFILE* theFile)
 
 int PakInterface::UnGetC(int theChar, PFILE* theFile)
 {
+#ifdef PVZP_MODDING
+	if (theFile->mVfsData)
+	{
+		theFile->mPos = std::max(theFile->mPos - 1, 0);
+		return theChar;
+	}
+#endif
 	if (theFile->mRecord != nullptr)
 	{
 		// This won't work if we're not pushing the same chars back in the stream

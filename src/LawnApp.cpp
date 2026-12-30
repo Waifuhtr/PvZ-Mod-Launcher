@@ -79,6 +79,17 @@
 #include "widget/Checkbox.h"
 #include "widget/Dialog.h"
 #include "SexyAppFramework/resource.h"
+#ifdef PVZP_MODDING
+#include "Modding/ModEngine.h"
+#include "Modding/EventBus.h"
+namespace PvzMod
+{
+void InitializeLiveGameBridge();
+void DrainPendingConsoleCommands();
+float GetGameSpeedMultiplier() noexcept;
+void TickStatusEffectsLive();
+}
+#endif
 
 bool gIsPartnerBuild = false;
 bool gSlowMo = false;
@@ -253,6 +264,9 @@ void LawnApp::ShutdownHook()
 		mBoardResult = BoardResult::BOARDRESULT_QUIT_APP;
 		mBoard->TryToSaveGame();
 	}
+#ifdef PVZP_MODDING
+	PvzMod::ModEngine::Instance().Shutdown();
+#endif
 }
 
 void LawnApp::KillBoard()
@@ -1171,6 +1185,10 @@ void LawnApp::Init()
 	if (mShutdown) // MakeWindow() failed
 		return;
 
+#ifdef PVZP_MODDING
+	PvzMod::InitializeLiveGameBridge();
+#endif
+
 	if (mRecordingDemoBuffer || mPlayingDemoBuffer)
 		mAppRandSeed = mRandSeed; // demo sessions derive the app-level seed from the recorded one
 
@@ -1285,6 +1303,10 @@ bool LawnApp::DebugKeyDown(int theKey)
 
 void LawnApp::HandleCmdLineParam(std::string_view theParamName, std::string_view theParamValue)
 {
+#ifdef PVZP_MODDING
+	if (PvzMod::ModEngine::Instance().HandleCmdLineParam(theParamName, theParamValue))
+		return;
+#endif
 	if (theParamName == "-cheat")
 	{
 #ifdef PVZP_DEBUG
@@ -1583,6 +1605,17 @@ void LawnApp::UpdateFrames()
 	{
 		aUpdateCount = 20;
 	}
+#ifdef PVZP_MODDING
+	else
+	{
+		static float sSpeedAccum = 0.0f;
+		sSpeedAccum += PvzMod::GetGameSpeedMultiplier();
+		aUpdateCount = static_cast<int>(sSpeedAccum);
+		sSpeedAccum -= static_cast<float>(aUpdateCount);
+	}
+
+	PvzMod::DrainPendingConsoleCommands();
+#endif
 
 	for (int i = 0; i < aUpdateCount; i++)
 	{
@@ -1598,6 +1631,26 @@ void LawnApp::UpdateFrames()
 		}
 
 		SexyApp::UpdateFrames();
+
+#ifdef PVZP_MODDING
+		PvzMod::TickStatusEffectsLive();
+		if (PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::UpdateTicked))
+		{
+			PvzMod::ModEventPayload ev{};
+			ev.type = PvzMod::EventType::UpdateTicked;
+			ev.board = mBoard;
+			ev.intA = static_cast<int32_t>(mAppCounter);
+			PvzMod::EventBus::Instance().Dispatch(ev);
+		}
+		if ((mAppCounter % 100u) == 0u && PvzMod::EventBus::Instance().HasListeners(PvzMod::EventType::SecondTicked))
+		{
+			PvzMod::ModEventPayload ev{};
+			ev.type = PvzMod::EventType::SecondTicked;
+			ev.board = mBoard;
+			ev.intA = static_cast<int32_t>(mAppCounter / 100u);
+			PvzMod::EventBus::Instance().Dispatch(ev);
+		}
+#endif
 
 		mMusic->MusicUpdate();
 
@@ -1651,6 +1704,9 @@ void LawnApp::LoadingThreadProc()
 	LoadProperties("properties/default.xml", false, false);
 	LoadProperties("properties/Layout.xml", false, false);
 	LoadProperties("properties/pvz-portable.xml", false, false);
+#ifdef PVZP_MODDING
+	PvzMod::ModEngine::Instance().OnStringsLoaded();
+#endif
 
 	if (mTitleScreen)
 	{
@@ -1713,6 +1769,9 @@ void LawnApp::LoadingThreadProc()
 
 	GetNumPreloadingTasks();
 	LoadGroup("LoadingSounds", 54);
+#ifdef PVZP_MODDING
+	PvzMod::ModEngine::Instance().OnGameLaunched();
+#endif
 }
 
 void LawnApp::FastLoad(GameMode theGameMode)
