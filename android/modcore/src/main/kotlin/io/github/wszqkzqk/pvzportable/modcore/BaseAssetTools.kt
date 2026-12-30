@@ -4,17 +4,169 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.CRC32
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+
+data class BaseArchiveExtractReport(
+    val extractedFiles: Int,
+    val hasValidMainPak: Boolean,
+    val hasPropertiesDir: Boolean,
+    val compatOverridesGenerated: Int
+)
 
 object BaseAssetTools {
     fun hasValidBaseAssets(baseDir: File): Boolean {
         val pak = File(baseDir, "main.pak")
         val props = File(baseDir, "properties")
-        return pak.isFile && props.isDirectory
+        return pak.isFile && pak.length() > 0L && props.isDirectory
+    }
+
+    /**
+     * Fast 8-byte header check verifying PopCap PC GOTY XOR-0xF7 main.pak signature (0xC0 0x4A 0xC0 0xBA, ver 0).
+     */
+    fun isValidGotyPakHeader(header8: ByteArray): Boolean {
+        if (header8.size < 8) return false
+        val dec = ByteArray(8) { i -> (header8[i].toInt() xor 0xF7).toByte() }
+        if (dec[0] != 0xC0.toByte() || dec[1] != 0x4A.toByte() || dec[2] != 0xC0.toByte() || dec[3] != 0xBA.toByte()) {
+            return false
+        }
+        val ver = ByteBuffer.wrap(dec, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int
+        return ver == 0
+    }
+
+    fun isValidGotyPakFile(pakFile: File): Boolean {
+        if (!pakFile.isFile || pakFile.length() < 16L) return false
+        val hdr = ByteArray(8)
+        return runCatching {
+            FileInputStream(pakFile).use { fis -> fis.read(hdr) == 8 } && isValidGotyPakHeader(hdr)
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Given a list of normalized ZIP entry paths, finds the directory prefix containing main.pak
+     * (e.g. "PvZ_GOTY/" or "assets/" or ""). Returns null if no main.pak is present.
+     */
+    fun findMainPakPrefix(entryNames: Collection<String>): String? {
+        val candidates = entryNames
+            .map { it.replace('\\', '/').trimStart('/') }
+            .filter { path ->
+                val lower = path.lowercase()
+                lower == "main.pak" || lower.endsWith("/main.pak")
+            }
+            .sortedBy { it.length }
+        val first = candidates.firstOrNull() ?: return null
+        val idx = first.lastIndexOf('/')
+        return if (idx < 0) "" else first.substring(0, idx + 1)
+    }
+
+    /**
+     * Inspects a ZIP/APK/OBB archive file without extracting everything to verify whether it contains
+     * a real PC GOTY XOR-0xF7 main.pak (+ properties/).
+     */
+    fun archiveContainsValidGotyPak(archiveFile: File): Boolean {
+        if (!archiveFile.isFile) return false
+        return runCatching {
+            ZipFile(archiveFile).use { zf ->
+                val entries = zf.entries().asSequence().filter { !it.isDirectory }.toList()
+                val pakEntry = entries.firstOrNull {
+                    val low = it.name.replace('\\', '/').lowercase()
+                    low == "main.pak" || low.endsWith("/main.pak")
+                } ?: return@use false
+                val hdr = ByteArray(8)
+                zf.getInputStream(pakEntry).use { it.read(hdr) == 8 } && isValidGotyPakHeader(hdr)
+            }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Extracts main.pak and properties/ (plus any sibling base asset dirs) from an arbitrary-depth
+     * ZIP/APK/OBB archive file into destBaseDir, verifying the GOTY main.pak signature.
+     */
+    fun extractBaseAssetsFromArchiveFile(archiveFile: File, destBaseDir: File): Result<BaseArchiveExtractReport> = runCatching {
+        val allowedRoots = setOf("main.pak", "properties", "data", "images", "particles", "reanim", "sounds", "compiled")
+        var count = 0
+        ZipFile(archiveFile).use { zf ->
+            val allEntries = zf.entries().asSequence().filter { !it.isDirectory }.toList()
+            val prefix = findMainPakPrefix(allEntries.map { it.name })
+                ?: throw IllegalStateException("Arşiv içinde main.pak bulunamadı.")
+            val prefixLower = prefix.lowercase()
+
+            // Verify main.pak header BEFORE writing anything into destBaseDir
+            val pakEntry = allEntries.first {
+                it.name.replace('\\', '/').trimStart('/').lowercase() == "${prefixLower}main.pak"
+            }
+            val hdr = ByteArray(8)
+            val hdrOk = zf.getInputStream(pakEntry).use { it.read(hdr) == 8 } && isValidGotyPakHeader(hdr)
+            if (!hdrOk) {
+                throw IllegalStateException("Arşivdeki main.pak PC GOTY Edition (XOR-0xF7) formatında değil.")
+            }
+
+            destBaseDir.mkdirs()
+            val buf = ByteArray(16384)
+            for (entry in allEntries) {
+                val norm = entry.name.replace('\\', '/').trimStart('/')
+                if (prefixLower.isNotEmpty() && !norm.lowercase().startsWith(prefixLower)) continue
+                var rel = norm.substring(prefix.length)
+                if (rel.isEmpty() || !ModStorageManager.isSafeRelativePath(rel)) continue
+                val topSeg = rel.substringBefore('/').lowercase()
+                if (topSeg !in allowedRoots) continue
+                // Normalize Properties/ -> properties/ for case-sensitive Linux/Android filesystems
+                if (rel.startsWith("Properties/")) rel = "properties/" + rel.substring("Properties/".length)
+                if (rel.equals("MAIN.PAK", ignoreCase = true)) rel = "main.pak"
+
+                val outFile = File(destBaseDir, rel)
+                outFile.parentFile?.mkdirs()
+                zf.getInputStream(entry).use { input ->
+                    BufferedOutputStream(FileOutputStream(outFile)).use { bos ->
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            bos.write(buf, 0, n)
+                        }
+                    }
+                }
+                count++
+            }
+        }
+        val compat = generateCompatOverridesIfNeeded(destBaseDir, force = false).getOrDefault(0)
+        BaseArchiveExtractReport(
+            extractedFiles = count,
+            hasValidMainPak = isValidGotyPakFile(File(destBaseDir, "main.pak")),
+            hasPropertiesDir = File(destBaseDir, "properties").isDirectory,
+            compatOverridesGenerated = compat
+        )
+    }
+
+    /**
+     * Stream-based fallback (copies to a temp file so ZipFile can perform depth-agnostic validation + extraction).
+     */
+    fun extractBaseAssetsFromStream(input: InputStream, destBaseDir: File, tempDir: File): Result<BaseArchiveExtractReport> {
+        tempDir.mkdirs()
+        val tmp = File.createTempFile("pvz_base_import_", ".zip", tempDir)
+        return try {
+            BufferedOutputStream(FileOutputStream(tmp)).use { bos ->
+                val buf = ByteArray(16384)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    bos.write(buf, 0, n)
+                }
+            }
+            extractBaseAssetsFromArchiveFile(tmp, destBaseDir)
+        } catch (t: Throwable) {
+            Result.failure(t)
+        } finally {
+            tmp.delete()
+        }
     }
 
     /**

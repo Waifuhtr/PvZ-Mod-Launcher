@@ -1,0 +1,13 @@
+{
+  "SchemaVersion": 1,
+  "UniqueID": "builtin.turkish_pack",
+  "Name": "Tam Türkçe PvZ Yaması",
+  "Author": "PvZ-SMAPI",
+  "Version": "1.0.0",
+  "MinimumApiVersion": "1.0.0",
+  "Description": "Tüm vanilya Plants vs. Zombies arayüzünü, menülerini, 49+ bitki ve 26+ zombi Almanağını, ipuçlarını, Dükkan ve Zen Bahçesi metinlerini eksiksiz Türkçeye çevirir. İstediğin zaman açıp kapatabilirsin.",
+  "EntryLua": "main.lua",
+  "ContentFile": "content.json",
+  "ConfigSchema": "config_schema.json",
+  "Tags": ["Translation", "Turkish", "UI", "Almanac"]
+}

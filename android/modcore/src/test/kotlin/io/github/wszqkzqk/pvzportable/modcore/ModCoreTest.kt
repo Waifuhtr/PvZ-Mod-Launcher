@@ -166,7 +166,7 @@ class ModCoreTest {
             storage.ensureLayout()
             builtinDir!!.copyRecursively(storage.modsDir, overwrite = true)
             val mods = storage.scanInstalledMods()
-            assertEquals("Expected 6 bundled built-in mods", 6, mods.size)
+            assertEquals("Expected 7 bundled built-in mods", 7, mods.size)
             for (m in mods) {
                 assertTrue("Mod ${m.manifest.uniqueId} should have config_schema.json", m.hasConfigSchema)
                 val schema = storage.loadConfigSchema(m)
@@ -174,8 +174,80 @@ class ModCoreTest {
                 assertTrue(schema!!.fields.isNotEmpty())
             }
             val report = DependencyResolver.resolve(mods, ModProfile())
-            assertEquals(6, report.orderedLoaded.size)
+            assertEquals(7, report.orderedLoaded.size)
             assertTrue(report.errors.isEmpty())
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun urlDownloaderClassifiesUrlsAndRejectsUnsafeSchemes() {
+        assertTrue(ModUrlDownloader.classifyUrl("file:///etc/passwd").isFailure)
+        assertTrue(ModUrlDownloader.classifyUrl("javascript:alert(1)").isFailure)
+        assertTrue(ModUrlDownloader.classifyUrl("").isFailure)
+
+        val ghRepo = ModUrlDownloader.classifyUrl("github.com/Waifuhtr/MyPvzMod").getOrThrow()
+        assertEquals(ModUrlKind.GITHUB_REPO, ghRepo.kind)
+        assertEquals("Waifuhtr", ghRepo.githubOwner)
+        assertEquals("MyPvzMod", ghRepo.githubRepo)
+
+        val ghBlob = ModUrlDownloader.classifyUrl(
+            "https://github.com/Waifuhtr/Repo/blob/main/dist/pack.pvzmod"
+        ).getOrThrow()
+        assertEquals(ModUrlKind.DIRECT_ARCHIVE, ghBlob.kind)
+        assertEquals("https://raw.githubusercontent.com/Waifuhtr/Repo/main/dist/pack.pvzmod", ghBlob.normalizedUrl)
+
+        val ghRelease = ModUrlDownloader.classifyUrl(
+            "https://github.com/Waifuhtr/Repo/releases/download/v1.0/pack.pvzmod"
+        ).getOrThrow()
+        assertEquals(ModUrlKind.DIRECT_ARCHIVE, ghRelease.kind)
+
+        val releaseJson = """
+            {
+              "zipball_url": "https://api.github.com/repos/u/r/zipball/v1",
+              "assets": [
+                {"name": "source.zip", "browser_download_url": "https://example.com/source.zip"},
+                {"name": "cool.pvzmod", "browser_download_url": "https://example.com/cool.pvzmod"}
+              ]
+            }
+        """.trimIndent()
+        assertEquals("https://example.com/cool.pvzmod", ModUrlDownloader.pickBestReleaseAssetUrl(releaseJson))
+    }
+
+    @Test
+    fun baseAssetToolsValidatesGotyPakAndExtractsNestedArchive() {
+        val tmp = Files.createTempDirectory("pvz_base_extract").toFile()
+        try {
+            // Build valid XOR-0xF7 GOTY main.pak header: 0xC0 0x4A 0xC0 0xBA + little-endian 0
+            val plainHdr = byteArrayOf(0xC0.toByte(), 0x4A, 0xC0.toByte(), 0xBA.toByte(), 0, 0, 0, 0, 0x80.toByte(), 0, 0, 0, 0, 0, 0, 0)
+            val xorPak = ByteArray(plainHdr.size) { i -> (plainHdr[i].toInt() xor 0xF7).toByte() }
+            assertTrue(BaseAssetTools.isValidGotyPakHeader(xorPak))
+            assertFalse(BaseAssetTools.isValidGotyPakHeader(ByteArray(16) { 0x11 }))
+
+            val archiveFile = File(tmp, "pvz_goty_bundle.zip")
+            ZipOutputStream(archiveFile.outputStream()).use { zos ->
+                zos.putNextEntry(ZipEntry("PvZ_GOTY/Data/main.pak"))
+                zos.write(xorPak)
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("PvZ_GOTY/Data/Properties/default.xml"))
+                zos.write("<Properties/>".toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+                zos.putNextEntry(ZipEntry("PvZ_GOTY/README.txt"))
+                zos.write("ignored".toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+
+            assertTrue(BaseAssetTools.archiveContainsValidGotyPak(archiveFile))
+
+            val destBase = File(tmp, "base")
+            val report = BaseAssetTools.extractBaseAssetsFromArchiveFile(archiveFile, destBase).getOrThrow()
+            assertTrue(report.hasValidMainPak)
+            assertTrue(report.hasPropertiesDir)
+            assertEquals(2, report.extractedFiles)
+            assertTrue(File(destBase, "main.pak").isFile)
+            assertTrue(File(destBase, "properties/default.xml").isFile)
+            assertFalse(File(destBase, "README.txt").exists())
         } finally {
             tmp.deleteRecursively()
         }

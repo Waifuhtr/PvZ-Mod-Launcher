@@ -6,7 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.documentfile.provider.DocumentFile
+import io.github.wszqkzqk.pvzportable.game.AssetSourceKind
+import io.github.wszqkzqk.pvzportable.game.BaseAssetScanner
 import io.github.wszqkzqk.pvzportable.game.BuiltinModsInstaller
+import io.github.wszqkzqk.pvzportable.game.DetectedAssetSource
+import io.github.wszqkzqk.pvzportable.game.DeviceAssetScanResult
 import io.github.wszqkzqk.pvzportable.modcore.AssetConflict
 import io.github.wszqkzqk.pvzportable.modcore.BaseAssetTools
 import io.github.wszqkzqk.pvzportable.modcore.ConfigSchema
@@ -15,6 +19,7 @@ import io.github.wszqkzqk.pvzportable.modcore.DependencyResolver
 import io.github.wszqkzqk.pvzportable.modcore.InstalledMod
 import io.github.wszqkzqk.pvzportable.modcore.ModProfile
 import io.github.wszqkzqk.pvzportable.modcore.ModStorageManager
+import io.github.wszqkzqk.pvzportable.modcore.ModUrlDownloader
 import io.github.wszqkzqk.pvzportable.modcore.QuickModBuilder
 import io.github.wszqkzqk.pvzportable.modcore.QuickModSpec
 import io.github.wszqkzqk.pvzportable.modcore.ResolveReport
@@ -49,6 +54,7 @@ class LauncherController(private val context: Context) {
     var logLines by mutableStateOf<List<String>>(emptyList())
     var saveSummaries by mutableStateOf<List<V4SaveSummary>>(emptyList())
     var showInGameOverlay by mutableStateOf(true)
+    var lastScanResult by mutableStateOf<DeviceAssetScanResult?>(null)
 
     fun initAndRefresh() {
         storage.ensureLayout()
@@ -194,43 +200,136 @@ class LauncherController(private val context: Context) {
             storage.installModsFromZip(input)
         } ?: Result.failure(IllegalStateException("Dosya açılamadı"))
         res.onSuccess { list ->
-            snackbarMessage = "${list.size} mod kuruldu: ${list.joinToString { it.displayName() }}"
+            list.forEach { toggleModEnabledInStorage(it.uniqueId, true) }
+            snackbarMessage = "${list.size} mod kuruldu ve etkinleştirildi: ${list.joinToString { it.displayName() }}"
         }.onFailure { err ->
             snackbarMessage = "Mod kurulamadı: ${err.message}"
         }
     }
 
-    suspend fun importBaseAssetsFromZip(uri: Uri) = runBusy("Oyun dosyaları (ZIP) içe aktarılıyor...") {
+    suspend fun installModFromUrl(rawUrl: String) = runBusy("Bağlantı çözümleniyor...") {
+        val tempDir = File(context.cacheDir, "mod_downloads")
+        val res = ModUrlDownloader.downloadAndInstall(
+            rawUrl = rawUrl,
+            storage = storage,
+            tempDir = tempDir,
+            onStatus = { status -> busyMessage = status }
+        )
+        res.onSuccess { info ->
+            info.installedManifests.forEach { toggleModEnabledInStorage(it.uniqueId, true) }
+            val kb = (info.bytesDownloaded / 1024L).coerceAtLeast(1L)
+            snackbarMessage = "${info.installedManifests.size} mod indirildi ($kb KB): " +
+                info.installedManifests.joinToString { it.displayName() }
+        }.onFailure { err ->
+            snackbarMessage = "İndirme/kurulum hatası: ${err.message}"
+        }
+    }
+
+    suspend fun scanDeviceForBaseAssets() = runBusy("Cihazda PvZ verileri taranıyor...") {
+        lastScanResult = BaseAssetScanner.scanDeviceQuick(context, storage)
+    }
+
+    suspend fun scanFolderForBaseAssets(treeUri: Uri) = runBusy("Seçilen klasör derinlemesine taranıyor...") {
+        val found = BaseAssetScanner.scanDocumentTree(context, treeUri, maxDepth = 3)
+        if (found.size == 1) {
+            lastScanResult = null
+            importDetectedSourceInternal(found[0])
+        } else if (found.isNotEmpty()) {
+            lastScanResult = DeviceAssetScanResult(
+                candidates = found,
+                notes = listOf("${found.size} adet olası PvZ oyun kaynağı bulundu. İçe aktarmak istediğini seç:")
+            )
+        } else {
+            lastScanResult = DeviceAssetScanResult(
+                candidates = emptyList(),
+                notes = listOf("Seçilen klasörde (ve 3 alt dizin içinde) geçerli PC GOTY main.pak veya PvZ arşivi bulunamadı.")
+            )
+        }
+    }
+
+    suspend fun importDetectedAssetSource(source: DetectedAssetSource) = runBusy("Seçilen kaynak içe aktarılıyor: ${source.label}...") {
+        importDetectedSourceInternal(source)
+        lastScanResult = null
+    }
+
+    private fun importDetectedSourceInternal(source: DetectedAssetSource) {
         val baseDir = storage.baseDir.apply { mkdirs() }
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            ZipInputStream(input).use { zis ->
-                val buf = ByteArray(8192)
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory) {
-                        val stripped = stripBasePrefix(entry.name)
-                        if (stripped != null && ModStorageManager.isSafeRelativePath(stripped)) {
-                            val outFile = File(baseDir, stripped)
-                            outFile.parentFile?.mkdirs()
-                            BufferedOutputStream(FileOutputStream(outFile)).use { bos ->
-                                while (true) {
-                                    val len = zis.read(buf)
-                                    if (len <= 0) break
-                                    bos.write(buf, 0, len)
-                                }
-                            }
-                        }
-                    }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
-                }
+        when (source.kind) {
+            AssetSourceKind.LOCAL_DIR -> {
+                val srcDir = source.localFile ?: error("Kaynak klasör bulunamadı")
+                copyLocalBaseDir(srcDir, baseDir)
+                val compat = BaseAssetTools.generateCompatOverridesIfNeeded(baseDir, force = false).getOrDefault(0)
+                snackbarMessage = if (compat > 0) "Oyun dosyaları aktarıldı ($compat GOTY uyumluluk yaması eklendi)!"
+                else "Oyun dosyaları başarıyla aktarıldı!"
+            }
+            AssetSourceKind.LOCAL_ARCHIVE -> {
+                val arc = source.localFile ?: error("Kaynak arşiv bulunamadı")
+                val report = BaseAssetTools.extractBaseAssetsFromArchiveFile(arc, baseDir).getOrThrow()
+                snackbarMessage = "Arşivden ${report.extractedFiles} dosya aktarıldı" +
+                    if (report.compatOverridesGenerated > 0) " (+${report.compatOverridesGenerated} uyumluluk yaması)!" else "!"
+            }
+            AssetSourceKind.DOC_DIR -> {
+                val doc = source.docFile
+                    ?: source.docUri?.let { DocumentFile.fromTreeUri(context, it) }
+                    ?: error("Klasör açılamadı")
+                copyDocTree(doc, baseDir)
+                val compat = BaseAssetTools.generateCompatOverridesIfNeeded(baseDir, force = false).getOrDefault(0)
+                snackbarMessage = if (compat > 0) "Klasörden oyun dosyaları aktarıldı ($compat uyumluluk yaması)!"
+                else "Klasörden oyun dosyaları aktarıldı!"
+            }
+            AssetSourceKind.DOC_ARCHIVE -> {
+                val uri = source.docUri ?: error("Arşiv URI'si eksik")
+                val tempDir = File(context.cacheDir, "base_import")
+                val report = context.contentResolver.openInputStream(uri)?.use { input ->
+                    BaseAssetTools.extractBaseAssetsFromStream(input, baseDir, tempDir)
+                }?.getOrThrow() ?: error("Arşiv açılamadı")
+                snackbarMessage = "Arşivden ${report.extractedFiles} dosya aktarıldı" +
+                    if (report.compatOverridesGenerated > 0) " (+${report.compatOverridesGenerated} uyumluluk yaması)!" else "!"
             }
         }
-        val compat = BaseAssetTools.generateCompatOverridesIfNeeded(baseDir, force = false).getOrDefault(0)
-        snackbarMessage = if (compat > 0) {
-            "Oyun dosyaları içe aktarıldı ($compat GOTY metin uyumluluk yaması otomatik oluşturuldu)!"
-        } else {
-            "Oyun dosyaları başarıyla içe aktarıldı!"
+    }
+
+    private fun toggleModEnabledInStorage(uniqueId: String, enabled: Boolean) {
+        val prof = storage.loadProfile(activeProfile.profileId)
+        val norm = normalizeModId(uniqueId)
+        if (prof.enabledMods.isEmpty()) return // Empty means "all mods enabled"
+        val updatedList = prof.enabledMods.toMutableList()
+        updatedList.removeAll { normalizeModId(it) == norm }
+        if (enabled) updatedList.add(uniqueId)
+        storage.saveProfile(prof.copy(enabledMods = updatedList))
+    }
+
+    private fun copyLocalBaseDir(srcDir: File, destDir: File) {
+        val allowed = setOf("main.pak", "properties", "data", "images", "particles", "reanim", "sounds", "compiled")
+        srcDir.listFiles()?.forEach { child ->
+            val low = child.name.lowercase()
+            if (low !in allowed) return@forEach
+            val targetName = if (low == "properties") "properties" else if (low == "main.pak") "main.pak" else child.name
+            val dest = File(destDir, targetName)
+            if (child.isDirectory) {
+                child.copyRecursively(dest, overwrite = true)
+            } else {
+                dest.parentFile?.mkdirs()
+                child.copyTo(dest, overwrite = true)
+            }
+        }
+    }
+
+    suspend fun importBaseAssetsFromZip(uri: Uri) = runBusy("Oyun dosyaları (ZIP/APK/OBB) doğrulanıyor ve aktarılıyor...") {
+        val baseDir = storage.baseDir.apply { mkdirs() }
+        val tempDir = File(context.cacheDir, "base_import")
+        val res = context.contentResolver.openInputStream(uri)?.use { input ->
+            BaseAssetTools.extractBaseAssetsFromStream(input, baseDir, tempDir)
+        } ?: Result.failure(IllegalStateException("Dosya açılamadı"))
+
+        res.onSuccess { report ->
+            snackbarMessage = if (report.compatOverridesGenerated > 0) {
+                "${report.extractedFiles} oyun dosyası aktarıldı (${report.compatOverridesGenerated} GOTY uyumluluk yaması otomatik oluşturuldu)!"
+            } else {
+                "${report.extractedFiles} oyun dosyası başarıyla aktarıldı!"
+            }
+        }.onFailure { err ->
+            snackbarMessage = "İçe aktarılamadı: ${err.message}"
         }
     }
 
@@ -322,19 +421,16 @@ class LauncherController(private val context: Context) {
         }
     }
 
-    private fun stripBasePrefix(raw: String): String? {
-        val name = raw.replace('\\', '/').trimStart('/')
-        val known = listOf("main.pak", "properties/", "Properties/", "data/", "images/", "particles/", "reanim/", "sounds/", "compiled/")
-        if (known.any { name.startsWith(it) }) return name
-        val slash = name.indexOf('/')
-        return if (slash > 0 && slash < name.length - 1) name.substring(slash + 1) else name
-    }
-
     private fun copyDocTree(src: DocumentFile, destDir: File) {
         destDir.mkdirs()
-        val buf = ByteArray(8192)
+        val buf = ByteArray(16384)
         for (child in src.listFiles()) {
-            val name = child.name ?: continue
+            val rawName = child.name ?: continue
+            val name = when {
+                rawName.equals("properties", ignoreCase = true) -> "properties"
+                rawName.equals("main.pak", ignoreCase = true) -> "main.pak"
+                else -> rawName
+            }
             if (child.isDirectory) {
                 copyDocTree(child, File(destDir, name))
             } else {

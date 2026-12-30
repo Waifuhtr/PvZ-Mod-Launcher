@@ -21,11 +21,14 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -61,6 +64,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.wszqkzqk.pvzportable.game.DetectedAssetSource
 import io.github.wszqkzqk.pvzportable.modcore.ConfigSchema
 import io.github.wszqkzqk.pvzportable.modcore.InstalledMod
 import io.github.wszqkzqk.pvzportable.modcore.QuickFusionSpec
@@ -81,6 +85,9 @@ fun DashboardTab(
     controller: LauncherController,
     onPickBaseZip: () -> Unit,
     onPickBaseDir: () -> Unit,
+    onAutoScanDevice: () -> Unit,
+    onDeepScanFolder: () -> Unit,
+    onImportDetectedSource: (DetectedAssetSource) -> Unit,
     onRunCompat: () -> Unit,
     onLaunchGame: (safeMode: Boolean, vanillaMode: Boolean) -> Unit
 ) {
@@ -205,12 +212,22 @@ fun DashboardTab(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(onClick = onPickBaseZip, enabled = !controller.isBusy, modifier = Modifier.weight(1f)) {
-                        Text("ZIP Seç")
+                        Text("ZIP / APK")
                     }
                     OutlinedButton(onClick = onPickBaseDir, enabled = !controller.isBusy, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.FolderOpen, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
-                        Text("Klasör Seç")
+                        Text("Klasör")
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onAutoScanDevice, enabled = !controller.isBusy, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Search, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Cihazda Tara")
+                    }
+                    OutlinedButton(onClick = onDeepScanFolder, enabled = !controller.isBusy, modifier = Modifier.weight(1f)) {
+                        Text("Klasörde Bul")
                     }
                 }
                 if (controller.hasBaseAssets) {
@@ -219,6 +236,54 @@ fun DashboardTab(
                     }
                 }
             }
+        }
+
+        controller.lastScanResult?.let { scan ->
+            AlertDialog(
+                onDismissRequest = { controller.lastScanResult = null },
+                title = { Text("Otomatik PvZ Veri Tarama Sonucu") },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        scan.notes.forEach { note ->
+                            Text(note, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (scan.candidates.isNotEmpty()) {
+                            HorizontalDivider()
+                            scan.candidates.forEach { src ->
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(src.label, fontWeight = FontWeight.Bold)
+                                        Text(src.detail, style = MaterialTheme.typography.bodySmall)
+                                        Button(
+                                            onClick = { onImportDetectedSource(src) },
+                                            enabled = !controller.isBusy
+                                        ) {
+                                            Text("İçe Aktar")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            controller.lastScanResult = null
+                            onDeepScanFolder()
+                        }
+                    ) { Text("Klasör Seç & Derin Tara") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { controller.lastScanResult = null }) { Text("Kapat") }
+                }
+            )
         }
 
         // Quick Diagnostics Card
@@ -241,10 +306,14 @@ fun DashboardTab(
 @Composable
 fun ModsTab(
     controller: LauncherController,
-    onPickModZip: () -> Unit
+    onPickModZip: () -> Unit,
+    onInstallModUrl: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var editingConfigMod by remember { mutableStateOf<InstalledMod?>(null) }
+    var showUrlDialog by remember { mutableStateOf(false) }
+    var urlInput by remember { mutableStateOf("") }
+    val clipboard = LocalClipboardManager.current
 
     val statusById = remember(controller.resolveReport) {
         val map = mutableMapOf<String, Pair<ResolveStatus, String>>()
@@ -272,21 +341,28 @@ fun ModsTab(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(onClick = onPickModZip, enabled = !controller.isBusy, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(".zip / .pvzmod Kur")
+                Spacer(Modifier.width(4.dp))
+                Text(".pvzmod / .zip")
             }
-            OutlinedButton(onClick = { controller.restoreBuiltinMods() }) {
-                Text("Yerleşikleri Yükle")
+            Button(onClick = { showUrlDialog = true }, enabled = !controller.isBusy, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.CloudDownload, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text("URL / GitHub")
             }
         }
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text("Mod ara...") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Mod ara...") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedButton(onClick = { controller.restoreBuiltinMods() }, enabled = !controller.isBusy) {
+                Text("Yerleşikler")
+            }
+        }
         Spacer(Modifier.height(8.dp))
 
         LazyColumn(
@@ -342,6 +418,51 @@ fun ModsTab(
                 }
             }
         }
+    }
+
+    if (showUrlDialog) {
+        AlertDialog(
+            onDismissRequest = { showUrlDialog = false },
+            title = { Text("URL veya GitHub'dan Mod İndir") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Doğrudan .pvzmod / .zip bağlantısı veya bir GitHub repo linki (ör. https://github.com/kullanici/mod-repo) yapıştır. GitHub'daki son sürüm (.pvzmod/.zip) otomatik bulunup kurulur.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = urlInput,
+                        onValueChange = { urlInput = it },
+                        label = { Text("https://...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                clipboard.getText()?.text?.trim()?.let { urlInput = it }
+                            }) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = "Yapıştır")
+                            }
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val target = urlInput.trim()
+                        showUrlDialog = false
+                        if (target.isNotEmpty()) {
+                            onInstallModUrl(target)
+                            urlInput = ""
+                        }
+                    },
+                    enabled = urlInput.isNotBlank() && !controller.isBusy
+                ) { Text("İndir ve Kur") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUrlDialog = false }) { Text("İptal") }
+            }
+        )
     }
 
     editingConfigMod?.let { mod ->

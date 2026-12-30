@@ -33,6 +33,7 @@
 #include <format>
 #include <memory>
 #include <utility>
+#include <vector>
 
 using namespace Sexy;
 
@@ -1416,6 +1417,125 @@ int ImageFont::CharWidth(char32_t theChar)
 	return CharWidthKern(theChar, 0);
 }
 
+namespace
+{
+char32_t FallbackLatinChar(char32_t c) noexcept
+{
+	switch (c)
+	{
+	case U'ğ': return U'g';
+	case U'Ğ': return U'G';
+	case U'ş': return U's';
+	case U'Ş': return U'S';
+	case U'ı': return U'i';
+	case U'İ': return U'I';
+	case U'ç': return U'c';
+	case U'Ç': return U'C';
+	case U'ö': return U'o';
+	case U'Ö': return U'O';
+	case U'ü': return U'u';
+	case U'Ü': return U'U';
+	case U'â': return U'a';
+	case U'Â': return U'A';
+	case U'î': return U'i';
+	case U'Î': return U'I';
+	case U'û': return U'u';
+	case U'Û': return U'U';
+	case 0x2018:
+	case 0x2019: return U'\'';
+	case 0x201C:
+	case 0x201D: return U'"';
+	case 0x2013:
+	case 0x2014: return U'-';
+	case 0x2026: return U'.';
+	default: return c;
+	}
+}
+
+struct SynthesizedDiacritic
+{
+	char32_t mRawChar;
+	int mX;
+	int mY;
+	int mW;
+	int mH;
+	Color mColor;
+};
+
+void DrawSynthesizedDiacritic(Graphics* g, const SynthesizedDiacritic& d)
+{
+	if (d.mW <= 0 || d.mH <= 0)
+		return;
+
+	const int s = std::clamp(d.mH / 9, 1, 3);
+	const int cx = d.mX + d.mW / 2;
+	const Color shadow(0, 0, 0, std::min(200, d.mColor.mAlpha * 3 / 4));
+
+	auto putDot = [&](int x, int y, int w, int h) {
+		g->SetColor(shadow);
+		g->FillRect(x + 1, y + 1, w, h);
+		g->SetColor(d.mColor);
+		g->FillRect(x, y, w, h);
+	};
+
+	switch (d.mRawChar)
+	{
+	case U'İ':
+		putDot(cx - s / 2, d.mY - s - 2, std::max(2, s), std::max(2, s));
+		break;
+	case U'ğ':
+	case U'Ğ':
+	{
+		const int topY = d.mY - s - 2;
+		const int bw = std::max(4, std::min(d.mW - 2, s * 4));
+		const int lx = cx - bw / 2;
+		putDot(lx, topY - 1, std::max(1, s), std::max(1, s));
+		putDot(lx + bw - std::max(1, s), topY - 1, std::max(1, s), std::max(1, s));
+		putDot(lx + 1, topY, std::max(2, bw - 2), std::max(1, s));
+		break;
+	}
+	case U'ş':
+	case U'Ş':
+	case U'ç':
+	case U'Ç':
+	{
+		const int botY = d.mY + d.mH - 1;
+		putDot(cx - s / 2, botY, std::max(1, s), std::max(2, s + 1));
+		putDot(cx - s - 1, botY + std::max(1, s), std::max(2, s + 1), std::max(1, s));
+		break;
+	}
+	case U'ö':
+	case U'Ö':
+	case U'ü':
+	case U'Ü':
+	{
+		const int topY = d.mY - s - 2;
+		const int gap = std::max(2, std::min(d.mW / 3, s * 2 + 1));
+		const int ds = std::max(2, s);
+		putDot(cx - gap / 2 - ds / 2, topY, ds, ds);
+		putDot(cx + gap / 2 - ds / 2 + 1, topY, ds, ds);
+		break;
+	}
+	case U'â':
+	case U'Â':
+	case U'î':
+	case U'Î':
+	case U'û':
+	case U'Û':
+	{
+		const int topY = d.mY - s - 2;
+		const int ds = std::max(1, s);
+		putDot(cx - ds / 2, topY - 1, ds, ds);
+		putDot(cx - ds - 1, topY, ds, ds);
+		putDot(cx + ds, topY, ds, ds);
+		break;
+	}
+	default:
+		break;
+	}
+}
+} // namespace
+
 std::mutex gRenderCritSec;
 static const int POOL_SIZE = 4096;
 static RenderCommand gRenderCommandPool[POOL_SIZE];
@@ -1451,6 +1571,7 @@ void ImageFont::DrawStringEx(Graphics* g, int theX, int theY, std::string_view t
 
 	int aCurXPos = theX;
 	int aCurPoolIdx = 0;
+	std::vector<SynthesizedDiacritic> aDiacritics;
 
 	size_t aDecodeOffset = 0;
 	char32_t aCurRawChar = 0;
@@ -1565,6 +1686,13 @@ void ImageFont::DrawStringEx(Graphics* g, int theX, int theY, std::string_view t
 
 			}
 
+			if (aLayerOrderOffset == 0 && aCurRawChar != aChar && aScaledCharRect.mWidth > 0 && aScaledCharRect.mHeight > 0)
+			{
+				aDiacritics.push_back(SynthesizedDiacritic{
+					aCurRawChar, anImageX, anImageY, aScaledCharRect.mWidth, aScaledCharRect.mHeight, theColor
+				});
+			}
+
 			aLayerXPos += aCharWidth + aSpacing;
 
 			aMaxXPos = std::max(aMaxXPos, aLayerXPos);
@@ -1600,6 +1728,11 @@ void ImageFont::DrawStringEx(Graphics* g, int theX, int theY, std::string_view t
 
 			aRenderCommand = aRenderCommand->mNext;
 		}
+	}
+
+	for (const SynthesizedDiacritic& d : aDiacritics)
+	{
+		DrawSynthesizedDiacritic(g, d);
 	}
 
 	g->SetColor(anOrigColor);
@@ -1694,6 +1827,29 @@ char32_t ImageFont::GetMappedChar(char32_t theChar)
 	if (anItr != mFontData->mCharMap.end())
 	{
 		return anItr->second;
+	}
+	if (theChar >= 0x80 && mFontData != nullptr)
+	{
+		bool aHasGlyph = false;
+		for (const FontLayer& aLayer : mFontData->mFontLayerList)
+		{
+			auto aCharItr = aLayer.mCharDataMap.find(theChar);
+			if (aCharItr != aLayer.mCharDataMap.end() &&
+				(aCharItr->second.mWidth > 0 || aCharItr->second.mImageRect.mWidth > 0))
+			{
+				aHasGlyph = true;
+				break;
+			}
+		}
+		if (!aHasGlyph)
+		{
+			char32_t aFallback = FallbackLatinChar(theChar);
+			if (aFallback != theChar)
+			{
+				auto aFbItr = mFontData->mCharMap.find(aFallback);
+				return (aFbItr != mFontData->mCharMap.end()) ? aFbItr->second : aFallback;
+			}
+		}
 	}
 	return theChar;
 }

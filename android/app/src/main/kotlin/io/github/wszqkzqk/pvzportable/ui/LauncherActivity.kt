@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -37,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import io.github.wszqkzqk.pvzportable.PvZPortableActivity
 import io.github.wszqkzqk.pvzportable.modcore.QuickModSpec
 import kotlinx.coroutines.launch
@@ -96,6 +98,9 @@ private fun LauncherRootScreen(
     val baseDirPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) scope.launch { controller.importBaseAssetsFromDir(uri) }
     }
+    val baseScanDirPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) scope.launch { controller.scanFolderForBaseAssets(uri) }
+    }
     val modZipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch { controller.installModFromZipUri(uri) }
     }
@@ -117,6 +122,13 @@ private fun LauncherRootScreen(
                 TopAppBar(title = { Text("PvZ Mod Launcher (SMAPI)") })
                 if (controller.isBusy) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    if (controller.busyMessage.isNotBlank()) {
+                        Text(
+                            text = controller.busyMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         },
@@ -160,14 +172,18 @@ private fun LauncherRootScreen(
             when (tab) {
                 0 -> DashboardTab(
                     controller = controller,
-                    onPickBaseZip = { baseZipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) },
+                    onPickBaseZip = { baseZipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/vnd.android.package-archive", "*/*")) },
                     onPickBaseDir = { baseDirPicker.launch(null) },
+                    onAutoScanDevice = { scope.launch { controller.scanDeviceForBaseAssets() } },
+                    onDeepScanFolder = { baseScanDirPicker.launch(null) },
+                    onImportDetectedSource = { src -> scope.launch { controller.importDetectedAssetSource(src) } },
                     onRunCompat = { scope.launch { controller.runCompatGenerator() } },
                     onLaunchGame = onLaunchGame
                 )
                 1 -> ModsTab(
                     controller = controller,
-                    onPickModZip = { modZipPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+                    onPickModZip = { modZipPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                    onInstallModUrl = { url -> scope.launch { controller.installModFromUrl(url) } }
                 )
                 2 -> ProfilesTab(
                     controller = controller,

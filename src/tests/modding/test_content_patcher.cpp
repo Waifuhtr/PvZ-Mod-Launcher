@@ -224,3 +224,65 @@ TEST(ContentPatcherTest, BundledHybridPackLoadsAllEntitiesPngsAudioAndLua)
 	ContentPatcher::Instance().Clear();
 	ModVfs::Instance().Clear();
 }
+
+TEST(ContentPatcherTest, BundledTurkishPackTranslatesAllSectionsAndRespectsConfig)
+{
+	fs::path packDir = fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path() /
+		"android" / "app" / "src" / "main" / "assets" / "builtin_mods" / "builtin.turkish_pack";
+	ASSERT_TRUE(fs::is_directory(packDir)) << "Missing bundled Turkish pack at " << packDir;
+
+	ModVfs::Instance().Clear();
+	ModRegistry::Instance().Reset();
+	ModRegistry::Instance().SeedVanillaDefaults();
+	ContentPatcher::Instance().Clear();
+
+	std::string manifestErr;
+	auto manifest = ModManifest::LoadFromFile((packDir / "manifest.json").string(), manifestErr);
+	ASSERT_TRUE(manifest.has_value()) << manifestErr;
+
+	ModEntry mod;
+	mod.manifest = *manifest;
+	mod.rootPath = packDir.string();
+	ASSERT_TRUE(ModVfs::Instance().MountDirectory(mod.manifest.uniqueId, mod.rootPath));
+
+	// 1. All 3 translation sections enabled
+	nlohmann::json allOn = {
+		{"translateMenusAndTips", true},
+		{"translateAlmanac", true},
+		{"translateStoreAndZen", true}
+	};
+	ASSERT_TRUE(ContentPatcher::Instance().LoadPackForMod(mod, allOn));
+	PatchContext ctx;
+	ctx.language = "tr";
+	ContentPatcher::Instance().EvaluateAll(ctx);
+
+	const auto& tr = ContentPatcher::Instance().AppliedStrings();
+	EXPECT_GE(tr.size(), 500u);
+	EXPECT_EQ(tr.at("CLICK_TO_START"), "BAŞLAMAK İÇİN DOKUN!");
+	EXPECT_EQ(tr.at("OPTIONS_MUSIC_LABEL"), "Müzik");
+	EXPECT_EQ(tr.at("PEASHOOTER"), "Bezelye Atar");
+	EXPECT_NE(tr.at("PEASHOOTER_DESCRIPTION").find("{KEYWORD}"), std::string::npos);
+	EXPECT_EQ(tr.at("GARGANTUAR"), "Dev Zombi (Gargantuar)");
+	EXPECT_EQ(tr.at("STORE"), "ÇILGIN DAVE'İN DÜKKANI");
+
+	// 2. Almanac disabled: menus still apply, almanac keys skipped
+	ContentPatcher::Instance().Clear();
+	nlohmann::json noAlmanac = {
+		{"translateMenusAndTips", true},
+		{"translateAlmanac", false},
+		{"translateStoreAndZen", false}
+	};
+	ASSERT_TRUE(ContentPatcher::Instance().LoadPackForMod(mod, noAlmanac));
+	ContentPatcher::Instance().EvaluateAll(ctx);
+	EXPECT_EQ(ContentPatcher::Instance().AppliedStrings().count("CLICK_TO_START"), 1u);
+	EXPECT_EQ(ContentPatcher::Instance().AppliedStrings().count("PEASHOOTER_DESCRIPTION"), 0u);
+	EXPECT_EQ(ContentPatcher::Instance().AppliedStrings().count("STORE"), 0u);
+
+	// 3. Lua script loads cleanly in sandbox
+	LuaRuntime::Instance().Initialize();
+	EXPECT_TRUE(LuaRuntime::Instance().LoadModScript(mod, allOn, "tr"));
+	LuaRuntime::Instance().Shutdown();
+
+	ContentPatcher::Instance().Clear();
+	ModVfs::Instance().Clear();
+}
