@@ -22,18 +22,21 @@ def sdlVersionFile = new File(sdlJavaDir, '.pvz-version')
 
 tasks.register('downloadSdl3Java') {
     doLast {
-        if (!vcpkgRoot) {
-            throw new GradleException('Set VCPKG_ROOT before building Android.')
+        def version = System.getenv('PVZP_SDL3_VERSION')
+        if (!version) {
+            if (!vcpkgRoot) {
+                throw new GradleException('Set VCPKG_ROOT (or PVZP_SDL3_VERSION) before building Android.')
+            }
+            def config = new JsonSlurper().parseText(file("${rootDir}/../vcpkg-configuration.json").text)
+            def output = providers.exec {
+                commandLine 'git', '-C', vcpkgRoot, 'show', "${config['default-registry'].baseline}:ports/sdl3/vcpkg.json"
+            }.standardOutput.asText.get()
+            def versionLine = output.readLines().find { it.trim().startsWith('"version":') }
+            if (!versionLine) {
+                throw new GradleException('Could not determine SDL3 version from the vcpkg baseline.')
+            }
+            version = versionLine.split(':')[1].trim().replaceAll('[",]', '')
         }
-        def config = new JsonSlurper().parseText(file("${rootDir}/../vcpkg-configuration.json").text)
-        def output = providers.exec {
-            commandLine 'git', '-C', vcpkgRoot, 'show', "${config['default-registry'].baseline}:ports/sdl3/vcpkg.json"
-        }.standardOutput.asText.get()
-        def versionLine = output.readLines().find { it.trim().startsWith('"version":') }
-        if (!versionLine) {
-            throw new GradleException('Could not determine SDL3 version from the vcpkg baseline.')
-        }
-        def version = versionLine.split(':')[1].trim().replaceAll('[",]', '')
         if (sdlJavaDir.exists() && sdlVersionFile.exists() && sdlVersionFile.text.trim() == version) {
             return
         }

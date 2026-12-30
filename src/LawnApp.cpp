@@ -1769,9 +1769,6 @@ void LawnApp::LoadingThreadProc()
 
 	GetNumPreloadingTasks();
 	LoadGroup("LoadingSounds", 54);
-#ifdef PVZP_MODDING
-	PvzMod::ModEngine::Instance().OnGameLaunched();
-#endif
 }
 
 void LawnApp::FastLoad(GameMode theGameMode)
@@ -1788,6 +1785,9 @@ void LawnApp::FastLoad(GameMode theGameMode)
 void LawnApp::LoadingThreadCompleted()
 {
 	DiscardReloadableImageBits();
+#ifdef PVZP_MODDING
+	PvzMod::ModEngine::Instance().OnGameLaunched();
+#endif
 }
 
 void LawnApp::LoadingCompleted()

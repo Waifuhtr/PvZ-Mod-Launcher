@@ -57,12 +57,12 @@ class PvZPortableActivity : SDLActivity() {
 
         val profileDir = storage.profileDir(profileId).apply { mkdirs() }
         val argsList = mutableListOf(
-            "-resdir", baseDir.absolutePath,
-            "-savedir", profileDir.absolutePath,
-            "-modsdir", storage.modsDir.absolutePath,
-            "-modprofile", profileId,
-            "-profiledir", profileDir.absolutePath,
-            "-modlogsdir", storage.logsDir.absolutePath
+            "-resdir=${baseDir.absolutePath}",
+            "-savedir=${profileDir.absolutePath}",
+            "-modsdir=${storage.modsDir.absolutePath}",
+            "-modprofile=$profileId",
+            "-profiledir=${profileDir.absolutePath}",
+            "-modlogsdir=${storage.logsDir.absolutePath}"
         )
         if (safeMode) argsList += "-safemode"
         if (vanillaMode) argsList += "-vanilla"
