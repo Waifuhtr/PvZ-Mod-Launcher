@@ -431,49 +431,49 @@ sol::table LuaRuntime::BuildModApiObject(const ModEntry& mod, const nlohmann::js
 	};
 	regTbl["registerPlant"] = [modId](sol::table def) -> int32_t {
 		PlantStatsRecord rec;
-		rec.namespacedId = def.get_or<std::string>("id", "custom_plant");
-		rec.displayName = def.get_or<std::string>("name", rec.namespacedId);
-		rec.description = def.get_or<std::string>("description", "");
-		rec.flavorText = def.get_or<std::string>("flavor", "");
-		rec.cost = def.get_or<int32_t>("cost", 100);
-		rec.refreshTime = def.get_or<int32_t>("refreshTime", 750);
-		rec.maxHealth = def.get_or<int32_t>("health", 300);
-		rec.launchRate = def.get_or<int32_t>("launchRate", 150);
-		rec.subClass = def.get_or<int32_t>("subClass", 1);
-		rec.isNocturnal = def.get_or<bool>("isNocturnal", false);
-		rec.isAquatic = def.get_or<bool>("isAquatic", false);
-		rec.packetIconPath = def.get_or<std::string>("packetIcon", "");
+		rec.namespacedId = def.get_or("id", std::string("custom_plant"));
+		rec.displayName = def.get_or("name", rec.namespacedId);
+		rec.description = def.get_or("description", std::string{});
+		rec.flavorText = def.get_or("flavor", std::string{});
+		rec.cost = def.get_or("cost", int32_t{100});
+		rec.refreshTime = def.get_or("refreshTime", int32_t{750});
+		rec.maxHealth = def.get_or("health", int32_t{300});
+		rec.launchRate = def.get_or("launchRate", int32_t{150});
+		rec.subClass = def.get_or("subClass", int32_t{1});
+		rec.isNocturnal = def.get_or("isNocturnal", false);
+		rec.isAquatic = def.get_or("isAquatic", false);
+		rec.packetIconPath = def.get_or("packetIcon", std::string{});
 		if (def["spriteSheet"].is<sol::table>())
 		{
 			sol::table ss = def["spriteSheet"];
-			rec.spriteSheet.imagePath = ss.get_or<std::string>("image", "");
-			rec.spriteSheet.frameWidth = ss.get_or<int>("frameWidth", 80);
-			rec.spriteSheet.frameHeight = ss.get_or<int>("frameHeight", 80);
+			rec.spriteSheet.imagePath = ss.get_or("image", std::string{});
+			rec.spriteSheet.frameWidth = ss.get_or("frameWidth", 80);
+			rec.spriteSheet.frameHeight = ss.get_or("frameHeight", 80);
 		}
 		return ModRegistry::Instance().RegisterCustomPlant(modId, std::move(rec));
 	};
 	regTbl["registerZombie"] = [modId](sol::table def) -> int32_t {
 		ZombieStatsRecord rec;
-		rec.namespacedId = def.get_or<std::string>("id", "custom_zombie");
-		rec.displayName = def.get_or<std::string>("name", rec.namespacedId);
-		rec.description = def.get_or<std::string>("description", "");
-		rec.bodyHealth = def.get_or<int32_t>("health", 270);
-		rec.helmHealth = def.get_or<int32_t>("helmHealth", 0);
-		rec.shieldHealth = def.get_or<int32_t>("shieldHealth", 0);
-		rec.speedMultiplier = def.get_or<float>("speedMultiplier", 1.0f);
-		rec.pickWeight = def.get_or<int32_t>("pickWeight", 1000);
-		rec.startingLevel = def.get_or<int32_t>("startingLevel", 1);
+		rec.namespacedId = def.get_or("id", std::string("custom_zombie"));
+		rec.displayName = def.get_or("name", rec.namespacedId);
+		rec.description = def.get_or("description", std::string{});
+		rec.bodyHealth = def.get_or("health", int32_t{270});
+		rec.helmHealth = def.get_or("helmHealth", int32_t{0});
+		rec.shieldHealth = def.get_or("shieldHealth", int32_t{0});
+		rec.speedMultiplier = def.get_or("speedMultiplier", 1.0f);
+		rec.pickWeight = def.get_or("pickWeight", int32_t{1000});
+		rec.startingLevel = def.get_or("startingLevel", int32_t{1});
 		return ModRegistry::Instance().RegisterCustomZombie(modId, std::move(rec));
 	};
 	regTbl["registerFusion"] = [modId](sol::table def) -> bool {
 		auto& reg = ModRegistry::Instance();
 		FusionRecipe r;
-		r.id = ModRegistry::MakeNamespacedId(modId, def.get_or<std::string>("id", "fusion"));
+		r.id = ModRegistry::MakeNamespacedId(modId, def.get_or("id", std::string("fusion")));
 		r.ownerModId = modId;
-		r.baseSeed = reg.ResolveSeedId(def.get_or<std::string>("base", ""));
-		r.catalystSeed = reg.ResolveSeedId(def.get_or<std::string>("catalyst", ""));
-		r.resultSeed = reg.ResolveSeedId(def.get_or<std::string>("result", ""));
-		r.extraSunCost = def.get_or<int32_t>("extraSunCost", 0);
+		r.baseSeed = reg.ResolveSeedId(def.get_or("base", std::string{}));
+		r.catalystSeed = reg.ResolveSeedId(def.get_or("catalyst", std::string{}));
+		r.resultSeed = reg.ResolveSeedId(def.get_or("result", std::string{}));
+		r.extraSunCost = def.get_or("extraSunCost", int32_t{0});
 		if (r.baseSeed < 0 || r.catalystSeed < 0 || r.resultSeed < 0) return false;
 		reg.RegisterFusion(std::move(r));
 		return true;
