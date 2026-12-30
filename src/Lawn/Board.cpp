@@ -1199,8 +1199,16 @@ bool Board::IsZombieWaveDistributionOk()
 				break;
 			}
 
-			PVZP_ASSERT(aZombieType >= 0 && aZombieType < ZombieType::NUM_ZOMBIE_TYPES);
-			aZombieTypeCount[aZombieType]++;
+			if (aZombieType >= 0 && aZombieType < ZombieType::NUM_ZOMBIE_TYPES)
+			{
+				aZombieTypeCount[aZombieType]++;
+			}
+#ifndef PVZP_MODDING
+			else
+			{
+				PVZP_ASSERT(aZombieType >= 0 && aZombieType < ZombieType::NUM_ZOMBIE_TYPES);
+			}
+#endif
 		}
 	}
 
@@ -2425,6 +2433,19 @@ bool Board::CanZombieSpawnOnLevel(ZombieType theZombieType, int theLevel)
 	}
 
 	if (theLevel < aZombieDef.mStartingLevel || aZombieDef.mPickWeight == 0)
+	{
+		return false;
+	}
+
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theZombieType) >= PvzMod::kCustomZombieBase)
+	{
+		if (const auto* aRec = PvzMod::ModRegistry::Instance().FindZombie(static_cast<int32_t>(theZombieType)))
+			return theLevel >= aRec->startingLevel && aRec->pickWeight > 0;
+		return false;
+	}
+#endif
+	if (theZombieType < 0 || theZombieType >= ZombieType::NUM_ZOMBIE_TYPES)
 	{
 		return false;
 	}

@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <format>
 #include <memory>
+#include <unordered_map>
 
 static const int	TimePanRightStart				= 1500;
 static const int	TimePanRightEnd					= 3500;
@@ -505,6 +506,7 @@ void CutScene::PlaceStreetZombies()
 	// Count previewable zombies of each type in the wave list
 	int aTotalZombieCount = 0;
 	int aZombieTypeCount[ZombieType::NUM_ZOMBIE_TYPES] = { 0 };
+	std::unordered_map<int, int> aModZombieTypeCount;
 	PVZP_ASSERT(mBoard->mNumWaves <= MAX_ZOMBIE_WAVES);
 
 	for (int aWave = 0; aWave < mBoard->mNumWaves; aWave++)
@@ -530,13 +532,19 @@ void CutScene::PlaceStreetZombies()
 				continue;
 			}
 
-			PVZP_ASSERT(aZombieType >= 0 && aZombieType < ZombieType::NUM_ZOMBIE_TYPES);
-
-			++aZombieTypeCount[aZombieType];
-			++aTotalZombieCount;
-			if (aZombieType == ZombieType::ZOMBIE_BUNGEE || aZombieType == ZombieType::ZOMBIE_BOBSLED)
+			if (aZombieType >= 0 && aZombieType < ZombieType::NUM_ZOMBIE_TYPES)
 			{
-				aZombieTypeCount[aZombieType] = 1;  // bungee and bobsled zombies get at most 1 preview zombie
+				++aZombieTypeCount[aZombieType];
+				++aTotalZombieCount;
+				if (aZombieType == ZombieType::ZOMBIE_BUNGEE || aZombieType == ZombieType::ZOMBIE_BOBSLED)
+				{
+					aZombieTypeCount[aZombieType] = 1;  // bungee and bobsled zombies get at most 1 preview zombie
+				}
+			}
+			else if (aZombieType >= ZombieType::NUM_ZOMBIE_TYPES)
+			{
+				++aModZombieTypeCount[static_cast<int>(aZombieType)];
+				++aTotalZombieCount;
 			}
 		}
 	}
@@ -581,12 +589,22 @@ void CutScene::PlaceStreetZombies()
 		if (aZombieTypeCount[aZombieType] && !Is2x2Zombie(aZombieType) && aZombieType != ZombieType::ZOMBIE_ZAMBONI)
 		{
 			int aZombieNumInWave = aZombieTypeCount[aZombieType];
-			int aZombiePreviewNum = aZombieNumInWave * aPreviewCapacity / aTotalZombieCount;
+			int aZombiePreviewNum = aTotalZombieCount > 0 ? (aZombieNumInWave * aPreviewCapacity / aTotalZombieCount) : 1;
 			aZombiePreviewNum = std::clamp(aZombiePreviewNum, 1, aZombieNumInWave);
 			for (int i = 0; i < aZombiePreviewNum; i++)
 			{
 				FindAndPlaceZombie(aZombieType, aZombieGrid);
 			}
+		}
+	}
+	for (const auto& [aModZType, aZombieNumInWave] : aModZombieTypeCount)
+	{
+		if (aZombieNumInWave <= 0) continue;
+		int aZombiePreviewNum = aTotalZombieCount > 0 ? (aZombieNumInWave * aPreviewCapacity / aTotalZombieCount) : 1;
+		aZombiePreviewNum = std::clamp(aZombiePreviewNum, 1, std::min(aZombieNumInWave, 2));
+		for (int i = 0; i < aZombiePreviewNum; i++)
+		{
+			FindAndPlaceZombie(static_cast<ZombieType>(aModZType), aZombieGrid);
 		}
 	}
 }

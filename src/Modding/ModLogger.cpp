@@ -121,7 +121,7 @@ void ModLogger::Log(LogLevel level, std::string_view source, std::string_view me
 			std::string line = std::format("[{} {} {:<5}] {}\n",
 				FormatTimestamp(entry.timestampMs), entry.source, LevelName(entry.level), entry.message);
 			std::fwrite(line.data(), 1, line.size(), mFile);
-			if (level >= LogLevel::Warn)
+			if (level >= LogLevel::Info)
 				std::fflush(mFile);
 		}
 

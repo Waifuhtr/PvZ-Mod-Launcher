@@ -20,12 +20,22 @@ mod.console.registerCommand("hybrid_demo", "4 yeni Hybrid bitkisini dik ve 2 yen
         return "Aktif bir bölümde olmalısın!"
     end
     mod.board.addSun(500)
-    mod.board.spawnPlant("builtin.pvz_hybrid_pack:laser_pea", 1, 1)
-    mod.board.spawnPlant("builtin.pvz_hybrid_pack:venom_shroom", 1, 2)
-    mod.board.spawnPlant("builtin.pvz_hybrid_pack:frost_cannon", 1, 3)
-    mod.board.spawnPlant("builtin.pvz_hybrid_pack:inferno_nut", 4, 2)
-    mod.board.spawnZombie("builtin.pvz_hybrid_pack:toxic_zombie", 1)
-    mod.board.spawnZombie("builtin.pvz_hybrid_pack:dark_knight", 2)
+    if st.level == 1 then
+        -- Level 1-1 only has grass on row 2
+        mod.board.spawnPlant("builtin.pvz_hybrid_pack:laser_pea", 0, 2)
+        mod.board.spawnPlant("builtin.pvz_hybrid_pack:venom_shroom", 1, 2)
+        mod.board.spawnPlant("builtin.pvz_hybrid_pack:frost_cannon", 2, 2)
+        mod.board.spawnPlant("builtin.pvz_hybrid_pack:inferno_nut", 4, 2)
+        mod.board.spawnZombie("builtin.pvz_hybrid_pack:toxic_zombie", 2)
+        mod.board.spawnZombie("builtin.pvz_hybrid_pack:dark_knight", 2)
+    else
+        mod.board.spawnPlant("builtin.pvz_hybrid_pack:laser_pea", 1, 1)
+        mod.board.spawnPlant("builtin.pvz_hybrid_pack:venom_shroom", 1, 2)
+        mod.board.spawnPlant("builtin.pvz_hybrid_pack:frost_cannon", 1, 3)
+        mod.board.spawnPlant("builtin.pvz_hybrid_pack:inferno_nut", 4, 2)
+        mod.board.spawnZombie("builtin.pvz_hybrid_pack:toxic_zombie", 1)
+        mod.board.spawnZombie("builtin.pvz_hybrid_pack:dark_knight", 2)
+    end
     mod.audio.playSound("builtin.pvz_hybrid_pack:laser_zap")
     return "Hybrid Demo sahaya yerleştirildi: Lazer Bezelye, Zehir Mantarı, Kırağı Topu, Alevli Ceviz vs Zehirli Zombi & Karanlık Şövalye!"
 end)

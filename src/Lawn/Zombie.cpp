@@ -167,7 +167,11 @@ Zombie::Zombie()
 
 void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Zombie* theParentZombie, int theFromWave)
 {
+#ifdef PVZP_MODDING
+	PVZP_ASSERT(theType >= 0 && (theType <= ZombieType::NUM_ZOMBIE_TYPES || static_cast<int32_t>(theType) >= PvzMod::kCustomZombieBase));
+#else
 	PVZP_ASSERT(theType >= 0 && theType <= ZombieType::NUM_ZOMBIE_TYPES);
+#endif
 
 	int aZombatarRecordIndex = -1;
 	if (theType == ZombieType::ZOMBIE_FLAG && mBoard)
@@ -881,6 +885,15 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 	case ZombieType::NUM_CACHED_ZOMBIE_TYPES:
 	case ZombieType::ZOMBIE_INVALID:
 		break;
+	default:
+#ifdef PVZP_MODDING
+		if (static_cast<int32_t>(theType) >= PvzMod::kCustomZombieBase)
+		{
+			LoadPlainZombieReanim();
+			mVariant = false;
+		}
+#endif
+		break;
 	}
 
 	if (IsOnBoard() && mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZOMBIQUARIUM)
@@ -914,8 +927,18 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 	if (const auto* aModZ = PvzMod::ModRegistry::Instance().FindZombie(static_cast<int32_t>(mZombieType)))
 	{
 		if (aModZ->bodyHealth > 0) mBodyHealth = aModZ->bodyHealth;
-		if (aModZ->helmHealth > 0) mHelmHealth = aModZ->helmHealth;
-		if (aModZ->shieldHealth > 0) mShieldHealth = aModZ->shieldHealth;
+		if (aModZ->helmHealth > 0)
+		{
+			mHelmHealth = aModZ->helmHealth;
+			if (mHelmType == HelmType::HELMTYPE_NONE)
+				mHelmType = HelmType::HELMTYPE_PAIL;
+		}
+		if (aModZ->shieldHealth > 0)
+		{
+			mShieldHealth = aModZ->shieldHealth;
+			if (mShieldType == ShieldType::SHIELDTYPE_NONE)
+				mShieldType = ShieldType::SHIELDTYPE_DOOR;
+		}
 		if (aModZ->speedMultiplier > 0.0f && aModZ->speedMultiplier != 1.0f)
 			mVelX *= aModZ->speedMultiplier;
 	}

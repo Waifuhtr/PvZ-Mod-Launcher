@@ -94,7 +94,7 @@ Sexy::MemoryImage* ModAssetCache::GetOrLoadImage(std::string_view vfsPath)
 	}
 
 	const size_t pixelCount = static_cast<size_t>(decoded.width) * static_cast<size_t>(decoded.height);
-	std::vector<uint32_t> argb(pixelCount);
+	auto argb = std::make_unique<uint32_t[]>(pixelCount + 1);
 	for (size_t i = 0; i < pixelCount; ++i)
 	{
 		const uint8_t r = decoded.pixels[i * 4 + 0];
@@ -108,8 +108,7 @@ Sexy::MemoryImage* ModAssetCache::GetOrLoadImage(std::string_view vfsPath)
 	}
 
 	auto img = std::make_unique<Sexy::MemoryImage>(gSexyAppBase);
-	img->Create(decoded.width, decoded.height);
-	img->SetBits(argb.data(), decoded.width, decoded.height, true);
+	img->AdoptBits(std::move(argb), decoded.width, decoded.height, true);
 	img->mHasAlpha = true;
 	img->mHasTrans = true;
 
@@ -179,15 +178,17 @@ bool ModAssetCache::DrawSpriteSheetFrame(
 	const int row = frameIndex / cols;
 	Sexy::Rect srcRect(col * fw, row * fh, fw, fh);
 
-	const float drawW = static_cast<float>(fw) * scaleX * g->mScaleX;
-	const float drawH = static_cast<float>(fh) * scaleY * g->mScaleY;
-	const float drawX = x + static_cast<float>(spec.offsetX) * scaleX * g->mScaleX;
-	const float drawY = y + static_cast<float>(spec.offsetY) * scaleY * g->mScaleY;
+	const float effScaleX = std::abs(scaleX * g->mScaleX);
+	const float effScaleY = std::abs(scaleY * g->mScaleY);
+	const float drawW = static_cast<float>(fw) * effScaleX;
+	const float drawH = static_cast<float>(fh) * effScaleY;
+	const float drawX = x + static_cast<float>(spec.offsetX) * effScaleX;
+	const float drawY = y + static_cast<float>(spec.offsetY) * effScaleY;
 	Sexy::Rect dstRect(
 		static_cast<int>(std::lround(drawX)),
 		static_cast<int>(std::lround(drawY)),
-		static_cast<int>(std::lround(drawW)),
-		static_cast<int>(std::lround(drawH)));
+		std::max(1, static_cast<int>(std::lround(drawW))),
+		std::max(1, static_cast<int>(std::lround(drawH))));
 
 	const bool prevColorize = g->GetColorizeImages();
 	const Sexy::Color prevColor = g->GetColor();

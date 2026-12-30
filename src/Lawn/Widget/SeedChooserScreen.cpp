@@ -1361,6 +1361,21 @@ void SeedChooserScreen::UpdateAfterPurchase()
 		aChosenSeed.mEndX = aChosenSeed.mX;
 		aChosenSeed.mEndY = aChosenSeed.mY;
 	}
+#ifdef PVZP_MODDING
+	for (size_t idx = 0; idx < mModChosenSeeds.size(); ++idx)
+	{
+		ChosenSeed& cs = mModChosenSeeds[idx];
+		if (cs.mSeedState == SEED_IN_BANK)
+			GetSeedPositionInBank(cs.mSeedIndexInBank, cs.mX, cs.mY);
+		else if (cs.mSeedState == SEED_IN_CHOOSER)
+			GetSeedPositionInChooser(static_cast<int>(idx % 40), cs.mX, cs.mY);
+		else continue;
+		cs.mStartX = cs.mX;
+		cs.mStartY = cs.mY;
+		cs.mEndX = cs.mX;
+		cs.mEndY = cs.mY;
+	}
+#endif
 	EnableStartButton(mSeedsInBank == mBoard->mSeedBank->mNumPackets);
 	UpdateImitaterButton();
 }

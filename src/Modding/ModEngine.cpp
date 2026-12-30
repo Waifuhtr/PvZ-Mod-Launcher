@@ -303,17 +303,15 @@ void ModEngine::OnStringsLoaded()
 {
 	if (!IsActive()) return;
 
-	if (auto* bridge = GetActiveGameBridge())
-	{
-		ContentPatcher::Instance().SetStringSetter([bridge](const std::string& k, const std::string& v) {
-			bridge->SetGameString(k, v);
-		});
-	}
+	// Runs on LoadingThreadProc (worker thread): defer SetGameString mutations to main thread
+	// in OnGameLaunched() so mStringProperties cannot rehash concurrently with TitleScreen::Draw.
+	ContentPatcher::Instance().SetStringSetter(nullptr);
 
 	PatchContext ctx{};
 	ctx.language = "tr";
 	for (const auto& mod : mResolveReport.orderedLoaded)
 	{
+		WriteCrashGuard("content_patcher", mod.manifest.uniqueId);
 		ctx.loadedModIds[NormalizeModId(mod.manifest.uniqueId)] = true;
 		auto cfg = LoadModConfigWithDefaults(mod, GetModConfigPath(mod.manifest.uniqueId));
 		ContentPatcher::Instance().ApplyI18nForMod(mod, ctx.language);
@@ -321,6 +319,7 @@ void ModEngine::OnStringsLoaded()
 	}
 
 	ContentPatcher::Instance().EvaluateAll(ctx);
+	WriteCrashGuard("running", "");
 	ModLogger::Instance().Info("ContentPatcher",
 		"Evaluated " + std::to_string(ContentPatcher::Instance().PatchCount()) + " declarative patch(es).");
 }
@@ -328,6 +327,18 @@ void ModEngine::OnStringsLoaded()
 void ModEngine::OnGameLaunched()
 {
 	if (!IsActive()) return;
+
+	// Now safely on the main thread: flush all i18n and EditStrings patches into SexyAppBase.
+	if (auto* bridge = GetActiveGameBridge())
+	{
+		ContentPatcher::Instance().SetStringSetter([bridge](const std::string& k, const std::string& v) {
+			bridge->SetGameString(k, v);
+		});
+		for (const auto& [k, v] : ContentPatcher::Instance().AppliedStrings())
+		{
+			bridge->SetGameString(k, v);
+		}
+	}
 
 	WriteCrashGuard("lua_init", "LuaVM");
 	LuaRuntime::Instance().Initialize();

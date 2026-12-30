@@ -5098,7 +5098,9 @@ const PlantDefinition& GetPlantDefinition(SeedType theSeedType)
 	{
 		static thread_local PlantDefinition sModDef{};
 		sModDef.mSeedType = theSeedType;
-		sModDef.mPlantImage = nullptr;
+		sModDef.mPlantImage = (theSeedType >= 0 && theSeedType < static_cast<int>(SeedType::NUM_SEED_TYPES))
+			? gPlantDefs[theSeedType].mPlantImage
+			: nullptr;
 		sModDef.mReanimationType = (aRec->reanimationType >= 0)
 			? static_cast<ReanimationType>(aRec->reanimationType)
 			: ReanimationType::REANIM_PEASHOOTER;

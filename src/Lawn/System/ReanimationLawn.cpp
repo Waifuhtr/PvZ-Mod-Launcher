@@ -31,6 +31,10 @@
 #include "graphics/Graphics.h"
 #include "graphics/Image.h"
 #include "graphics/MemoryImage.h"
+#ifdef PVZP_MODDING
+#include "../../Modding/ModAssetCache.h"
+#include "../../Modding/ModRegistry.h"
+#endif
 
 void ReanimatorCache::UpdateReanimationForVariation(Reanimation* theReanim, DrawVariation theDrawVariation)
 {
@@ -353,6 +357,16 @@ void ReanimatorCache::ReanimatorCacheDispose()
 
 void ReanimatorCache::DrawCachedPlant(Graphics* g, float thePosX, float thePosY, SeedType theSeedType, DrawVariation theDrawVariation)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theSeedType) >= PvzMod::kCustomSeedBase)
+	{
+		if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedType)))
+		{
+			PvzMod::ModAssetCache::Instance().DrawCustomPlantIcon(g, *aModPlant, thePosX, thePosY);
+		}
+		return;
+	}
+#endif
 	PVZP_ASSERT(theSeedType >= 0 && theSeedType < SeedType::NUM_SEED_TYPES);
 
 	DrawVariation aCacheVariation = theDrawVariation;
@@ -418,6 +432,16 @@ void ReanimatorCache::DrawCachedMower(Graphics* g, float thePosX, float thePosY,
 
 void ReanimatorCache::DrawCachedZombie(Graphics* g, float thePosX, float thePosY, ZombieType theZombieType)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theZombieType) >= PvzMod::kCustomZombieBase)
+	{
+		if (const auto* aModZ = PvzMod::ModRegistry::Instance().FindZombie(static_cast<int32_t>(theZombieType)))
+		{
+			PvzMod::ModAssetCache::Instance().DrawCustomZombieIcon(g, *aModZ, thePosX, thePosY);
+		}
+		return;
+	}
+#endif
 	PVZP_ASSERT(theZombieType >= 0 && theZombieType < ZombieType::NUM_CACHED_ZOMBIE_TYPES);
 
 	if (mZombieImages[theZombieType] == nullptr)

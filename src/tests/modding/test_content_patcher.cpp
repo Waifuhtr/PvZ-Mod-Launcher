@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 #include "Modding/ContentPatcher.h"
+#include "Modding/ImagePatcher.h"
+#include "Modding/LuaRuntime.h"
 #include "Modding/ModRegistry.h"
 #include "Modding/ModVfs.h"
 
@@ -120,4 +122,105 @@ TEST(ContentPatcherTest, ConditionalStagePatchAndI18nWork)
 	ContentPatcher::Instance().Clear();
 	ModVfs::Instance().Clear();
 	fs::remove_all(tmp);
+}
+
+TEST(ContentPatcherTest, BundledHybridPackLoadsAllEntitiesPngsAudioAndLua)
+{
+	// Locate android/app/src/main/assets/builtin_mods/builtin.pvz_hybrid_pack relative to source tree
+	fs::path packDir = fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path() /
+		"android" / "app" / "src" / "main" / "assets" / "builtin_mods" / "builtin.pvz_hybrid_pack";
+	ASSERT_TRUE(fs::is_directory(packDir)) << "Missing bundled hybrid pack at " << packDir;
+
+	ModVfs::Instance().Clear();
+	ModRegistry::Instance().Reset();
+	ModRegistry::Instance().SeedVanillaDefaults();
+	ContentPatcher::Instance().Clear();
+
+	std::string manifestErr;
+	auto manifest = ModManifest::LoadFromFile((packDir / "manifest.json").string(), manifestErr);
+	ASSERT_TRUE(manifest.has_value()) << manifestErr;
+
+	ModEntry mod;
+	mod.manifest = *manifest;
+	mod.rootPath = packDir.string();
+	ASSERT_TRUE(ModVfs::Instance().MountDirectory(mod.manifest.uniqueId, mod.rootPath));
+
+	ContentPatcher::Instance().SetStringSetter(nullptr);
+	ContentPatcher::Instance().ApplyI18nForMod(mod, "tr");
+	EXPECT_EQ(ContentPatcher::Instance().AppliedStrings().at("HYBRID_LASER_PEA_NAME"), "Lazer Bezelye");
+
+	nlohmann::json defaultCfg = {{"enableCustomZombies", true}, {"bonusDamagePercent", 0}, {"welcomeBanner", true}};
+	ASSERT_TRUE(ContentPatcher::Instance().LoadPackForMod(mod, defaultCfg));
+
+	PatchContext ctx;
+	ctx.language = "tr";
+	ctx.loadedModIds[NormalizeModId(mod.manifest.uniqueId)] = true;
+	ContentPatcher::Instance().EvaluateAll(ctx);
+
+	auto customPlants = ModRegistry::Instance().GetCustomPlants();
+	auto customZombies = ModRegistry::Instance().GetCustomZombies();
+	ASSERT_EQ(customPlants.size(), 4u);
+	ASSERT_EQ(customZombies.size(), 2u);
+
+	for (const auto* p : customPlants)
+	{
+		ASSERT_NE(p, nullptr);
+		EXPECT_GE(p->seedType, kCustomSeedBase);
+		ASSERT_TRUE(p->spriteSheet.Valid()) << p->namespacedId;
+		auto bytes = ModVfs::Instance().OpenBytes(p->spriteSheet.imagePath);
+		ASSERT_TRUE(bytes.has_value()) << "Missing VFS PNG: " << p->spriteSheet.imagePath;
+		RgbaImage decoded;
+		ASSERT_TRUE(ImagePatcher::DecodePng(bytes->data(), bytes->size(), decoded));
+		EXPECT_GE(decoded.width, p->spriteSheet.frameWidth);
+		EXPECT_GE(decoded.height, p->spriteSheet.frameHeight);
+	}
+
+	for (const auto* z : customZombies)
+	{
+		ASSERT_NE(z, nullptr);
+		EXPECT_GE(z->zombieType, kCustomZombieBase);
+		ASSERT_TRUE(z->spriteSheet.Valid()) << z->namespacedId;
+		auto bytes = ModVfs::Instance().OpenBytes(z->spriteSheet.imagePath);
+		ASSERT_TRUE(bytes.has_value()) << "Missing VFS PNG: " << z->spriteSheet.imagePath;
+		RgbaImage decoded;
+		ASSERT_TRUE(ImagePatcher::DecodePng(bytes->data(), bytes->size(), decoded));
+		EXPECT_GE(decoded.width, z->spriteSheet.frameWidth);
+		EXPECT_GE(decoded.height, z->spriteSheet.frameHeight);
+	}
+
+	// Verify all 3 custom projectiles decode cleanly
+	for (const char* pid : {"builtin.pvz_hybrid_pack:laser_beam", "builtin.pvz_hybrid_pack:venom_orb", "builtin.pvz_hybrid_pack:frost_nova"})
+	{
+		int32_t id = ModRegistry::Instance().ResolveProjectileId(pid);
+		ASSERT_GE(id, kCustomProjectileBase) << pid;
+		const auto* pr = ModRegistry::Instance().FindProjectile(id);
+		ASSERT_NE(pr, nullptr);
+		auto bytes = ModVfs::Instance().OpenBytes(pr->imagePath);
+		ASSERT_TRUE(bytes.has_value()) << "Missing projectile PNG: " << pr->imagePath;
+		RgbaImage decoded;
+		ASSERT_TRUE(ImagePatcher::DecodePng(bytes->data(), bytes->size(), decoded));
+		EXPECT_GT(decoded.width, 0);
+	}
+
+	// Verify all 4 WAV sounds exist in VFS with valid RIFF header
+	for (const char* aid : {"builtin.pvz_hybrid_pack:laser_zap", "builtin.pvz_hybrid_pack:acid_spit", "builtin.pvz_hybrid_pack:frost_shot", "builtin.pvz_hybrid_pack:knight_fall"})
+	{
+		const auto* au = ModRegistry::Instance().FindAudio(aid);
+		ASSERT_NE(au, nullptr) << aid;
+		auto bytes = ModVfs::Instance().OpenBytes(au->virtualPath);
+		ASSERT_TRUE(bytes.has_value()) << "Missing WAV: " << au->virtualPath;
+		ASSERT_GE(bytes->size(), 44u);
+		EXPECT_EQ((*bytes)[0], 'R');
+		EXPECT_EQ((*bytes)[1], 'I');
+		EXPECT_EQ((*bytes)[2], 'F');
+		EXPECT_EQ((*bytes)[3], 'F');
+	}
+
+	// Verify Lua script loads cleanly in sandbox without errors
+	LuaRuntime::Instance().Initialize();
+	EXPECT_TRUE(LuaRuntime::Instance().LoadModScript(mod, defaultCfg, "tr"));
+	LuaRuntime::Instance().Shutdown();
+
+	ContentPatcher::Instance().Clear();
+	ModVfs::Instance().Clear();
 }
