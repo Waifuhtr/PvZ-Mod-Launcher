@@ -174,7 +174,7 @@ class ModCoreTest {
                 assertTrue(schema!!.fields.isNotEmpty())
             }
             val report = DependencyResolver.resolve(mods, ModProfile())
-            assertEquals(5, report.orderedLoaded.size)
+            assertEquals(6, report.orderedLoaded.size)
             assertTrue(report.errors.isEmpty())
         } finally {
             tmp.deleteRecursively()
