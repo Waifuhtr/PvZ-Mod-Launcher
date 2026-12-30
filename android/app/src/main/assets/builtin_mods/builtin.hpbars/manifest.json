@@ -1,0 +1,12 @@
+{
+  "SchemaVersion": 1,
+  "UniqueID": "builtin.hpbars",
+  "Name": "Can Barları & Dalga HUD",
+  "Author": "PvZ-SMAPI",
+  "Version": "1.0.0",
+  "MinimumApiVersion": "1.0.0",
+  "Description": "Zombilerin (vücut + kask/kalkan) ve bitkilerin üstünde canlı can barları ile HUD özeti çizer.",
+  "EntryLua": "main.lua",
+  "ConfigSchema": "config_schema.json",
+  "Tags": ["HUD", "UI"]
+}

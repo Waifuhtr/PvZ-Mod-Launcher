@@ -1,0 +1,35 @@
+{
+  "Format": "1.0",
+  "Changes": [
+    {
+      "Action": "EditData",
+      "Target": "Data/Fusions",
+      "Entries": {
+        "pea_plus_torch": {
+          "base": "peashooter",
+          "catalyst": "torchwood",
+          "result": "gatling_pea",
+          "particleEffect": 4
+        },
+        "sun_plus_sun": {
+          "base": "sunflower",
+          "catalyst": "sunflower",
+          "result": "twin_sunflower",
+          "particleEffect": 21
+        },
+        "nut_plus_cherry": {
+          "base": "wall_nut",
+          "catalyst": "cherry_bomb",
+          "result": "explode_o_nut",
+          "particleEffect": 4
+        },
+        "melon_plus_snow": {
+          "base": "melon_pult",
+          "catalyst": "snow_pea",
+          "result": "winter_melon",
+          "particleEffect": 27
+        }
+      }
+    }
+  ]
+}

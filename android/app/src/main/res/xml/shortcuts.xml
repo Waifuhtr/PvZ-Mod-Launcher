@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
-        android:shortcutId="manage_data"
+        android:shortcutId="launch_vanilla"
         android:enabled="true"
-        android:icon="@android:drawable/ic_menu_manage"
-        android:shortcutShortLabel="@string/shortcut_manage_data"
-        android:shortcutLongLabel="@string/shortcut_manage_data_long">
+        android:icon="@android:drawable/ic_media_play"
+        android:shortcutShortLabel="@string/shortcut_launch_vanilla"
+        android:shortcutLongLabel="@string/shortcut_launch_vanilla_long">
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="io.github.wszqkzqk.pvzportable"
-            android:targetClass="io.github.wszqkzqk.pvzportable.ResourceImportActivity" />
+            android:targetClass="io.github.wszqkzqk.pvzportable.PvZPortableActivity">
+            <extra android:name="profile_id" android:value="vanilla" />
+            <extra android:name="vanilla_mode" android:value="true" />
+        </intent>
     </shortcut>
 </shortcuts>

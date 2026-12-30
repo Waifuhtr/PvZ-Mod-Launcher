@@ -1,0 +1,13 @@
+{
+  "SchemaVersion": 1,
+  "UniqueID": "builtin.starter_fusion",
+  "Name": "PvZ Füzyon Başlangıç Paketi",
+  "Author": "PvZ-SMAPI",
+  "Version": "1.0.0",
+  "MinimumApiVersion": "1.0.0",
+  "Description": "Bitki birleştirme (Füzyon) tarifleri ve yanma/zehir efektleri ekler: Peashooter+Torchwood=Gatling, Sunflower+Sunflower=Twin, Wallnut+CherryBomb=Explode-o-Nut!",
+  "EntryLua": "main.lua",
+  "ContentFile": "content.json",
+  "ConfigSchema": "config_schema.json",
+  "Tags": ["Fusion", "Gameplay", "Showcase"]
+}

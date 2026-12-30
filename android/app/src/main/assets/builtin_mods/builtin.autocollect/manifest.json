@@ -1,0 +1,12 @@
+{
+  "SchemaVersion": 1,
+  "UniqueID": "builtin.autocollect",
+  "Name": "Otomatik Güneş & Altın Toplama",
+  "Author": "PvZ-SMAPI",
+  "Version": "1.0.0",
+  "MinimumApiVersion": "1.0.0",
+  "Description": "Düşen güneşleri ve altınları belirlediğin gecikmeyle otomatik toplar (dokunmatik dostu).",
+  "EntryLua": "main.lua",
+  "ConfigSchema": "config_schema.json",
+  "Tags": ["QoL", "Automation"]
+}

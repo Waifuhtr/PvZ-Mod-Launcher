@@ -1,0 +1,12 @@
+{
+  "SchemaVersion": 1,
+  "UniqueID": "builtin.widescreen",
+  "Name": "Geniş Ekran (20:9 / 16:9)",
+  "Author": "PvZ-SMAPI",
+  "Version": "1.0.0",
+  "MinimumApiVersion": "1.0.0",
+  "Description": "Redmi Note 13 4G ve modern telefon ekranları için 4:3, 16:9 veya kenarlıksız Tam Dolgu görünüm modu.",
+  "EntryLua": "main.lua",
+  "ConfigSchema": "config_schema.json",
+  "Tags": ["QoL", "Display"]
+}

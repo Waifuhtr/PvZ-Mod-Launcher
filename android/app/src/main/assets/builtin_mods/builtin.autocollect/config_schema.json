@@ -1,0 +1,22 @@
+{
+  "title": "Otomatik Toplama Ayarları",
+  "fields": [
+    {
+      "key": "enabled",
+      "type": "bool",
+      "label": "Otomatik Toplama Açık",
+      "description": "Güneş ve altınları otomatik olarak topla.",
+      "default": true
+    },
+    {
+      "key": "delayTicks",
+      "type": "int",
+      "label": "Bekleme Süresi (Tick — 100 = 1 sn)",
+      "description": "Güneş yere düştükten kaç tick sonra toplansın.",
+      "default": 75,
+      "min": 10,
+      "max": 300,
+      "step": 10
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "title": "Oyun Hızı Ayarları",
+  "fields": [
+    {
+      "key": "defaultSpeed",
+      "type": "float",
+      "label": "Varsayılan Oyun Hızı",
+      "description": "1.00 = Orijinal hız, 2.00 = İki kat hızlı.",
+      "default": 1.25,
+      "min": 0.5,
+      "max": 3.0,
+      "step": 0.25
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PvZ Mod Launcher</string>
+    <string name="shortcut_launch_vanilla">Vanilya Başlat</string>
+    <string name="shortcut_launch_vanilla_long">PvZ\'yi Modsuz Başlat</string>
+</resources>

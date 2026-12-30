@@ -1,0 +1,22 @@
+{
+  "title": "Füzyon Başlangıç Paketi Ayarları",
+  "fields": [
+    {
+      "key": "burnOnFireball",
+      "type": "bool",
+      "label": "Ateş Bezelyesi Yakma Efekti",
+      "description": "Ateş mermileri zombilere süreli 'burn' hasarı uygular.",
+      "default": true
+    },
+    {
+      "key": "critChancePercent",
+      "type": "int",
+      "label": "Kritik Vuruş Şansı (%)",
+      "description": "Mermilerin 2x hasar vurma yüzdesi.",
+      "default": 15,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    }
+  ]
+}

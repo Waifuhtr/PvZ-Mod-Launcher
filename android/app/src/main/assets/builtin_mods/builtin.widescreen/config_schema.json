@@ -1,0 +1,13 @@
+{
+  "title": "Geniş Ekran Ayarları",
+  "fields": [
+    {
+      "key": "mode",
+      "type": "enum",
+      "label": "Ekran Modu",
+      "description": "4:3 Klasik, 16:9 Geniş veya Tam Ekran Dolgu (20:9 kenarlıksız).",
+      "default": "16:9",
+      "options": ["4:3", "16:9", "Tam Dolgu"]
+    }
+  ]
+}

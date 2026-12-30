@@ -1,0 +1,12 @@
+{
+  "SchemaVersion": 1,
+  "UniqueID": "builtin.speedcontrol",
+  "Name": "Oyun Hızı Kontrolü (0.5x – 3x)",
+  "Author": "PvZ-SMAPI",
+  "Version": "1.0.0",
+  "MinimumApiVersion": "1.0.0",
+  "Description": "Bölüm hızını 0.5x ile 3.0x arasında ayarlar ve hızlı konsol komutları ekler.",
+  "EntryLua": "main.lua",
+  "ConfigSchema": "config_schema.json",
+  "Tags": ["QoL", "Speed"]
+}

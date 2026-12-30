@@ -1,0 +1,26 @@
+{
+  "title": "Can Barları Ayarları",
+  "fields": [
+    {
+      "key": "showZombieBars",
+      "type": "bool",
+      "label": "Zombi Can Barları",
+      "description": "Her zombinin üstünde vücut ve zırh barı göster.",
+      "default": true
+    },
+    {
+      "key": "showPlantBars",
+      "type": "bool",
+      "label": "Bitki Can Barları",
+      "description": "Hasar almış bitkilerin altında can barı göster.",
+      "default": true
+    },
+    {
+      "key": "showHudBadge",
+      "type": "bool",
+      "label": "Üst Köşe SMAPI Özeti",
+      "description": "Canlı dalga ve zombi sayısını ekranda göster.",
+      "default": true
+    }
+  ]
+}
