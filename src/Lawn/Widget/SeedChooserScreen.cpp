@@ -33,6 +33,11 @@
 #include "../../Lawn/Plant.h"
 #include "../ToolTipWidget.h"
 #include "SeedChooserScreen.h"
+#ifdef PVZP_MODDING
+#include "../../Modding/ModRegistry.h"
+#include <algorithm>
+#include <format>
+#endif
 #include "../../GameConstants.h"
 #include "../System/PlayerInfo.h"
 #include "misc/Debug.h"
@@ -178,12 +183,41 @@ SeedChooserScreen::SeedChooserScreen()
 		aChosenSeed.mImitaterType = SEED_NONE;
 		aChosenSeed.mCrazyDavePicked = false;
 	}
+#ifdef PVZP_MODDING
+	mChooserPage = 0;
+	mModChosenSeeds.clear();
+	{
+		auto aCustomPlants = PvzMod::ModRegistry::Instance().GetCustomPlants();
+		mModChosenSeeds.reserve(aCustomPlants.size());
+		for (size_t idx = 0; idx < aCustomPlants.size(); ++idx)
+		{
+			const auto* aRec = aCustomPlants[idx];
+			if (!aRec) continue;
+			ChosenSeed cs{};
+			cs.mSeedType = static_cast<SeedType>(aRec->seedType);
+			GetSeedPositionInChooser(static_cast<int>(idx % 40), cs.mX, cs.mY);
+			cs.mStartX = cs.mX;
+			cs.mStartY = cs.mY;
+			cs.mEndX = cs.mX;
+			cs.mEndY = cs.mY;
+			cs.mSeedState = SEED_IN_CHOOSER;
+			cs.mImitaterType = SEED_NONE;
+			mModChosenSeeds.push_back(cs);
+		}
+	}
+#endif
 	if (mBoard->mCutScene->IsSurvivalRepick())
 	{
 		for (int anIdx = 0; anIdx < mBoard->mSeedBank->mNumPackets; anIdx++)
 		{
 			SeedPacket* aSeedPacket = &mBoard->mSeedBank->mSeedPackets[anIdx];
+#ifdef PVZP_MODDING
+			ChosenSeed* aFound = FindChosenSeed(aSeedPacket->mPacketType);
+			if (!aFound) continue;
+			ChosenSeed& aChosenSeed = *aFound;
+#else
 			ChosenSeed& aChosenSeed = mChosenSeeds[aSeedPacket->mPacketType];
+#endif
 			aChosenSeed.mRefreshing = aSeedPacket->mRefreshing;
 			aChosenSeed.mRefreshCounter = aSeedPacket->mRefreshCounter;
 		}
@@ -282,8 +316,40 @@ bool SeedChooserScreen::Has7Rows()
 	return false;
 }
 
+#ifdef PVZP_MODDING
+ChosenSeed* SeedChooserScreen::FindChosenSeed(SeedType theSeedType)
+{
+	if (theSeedType >= 0 && theSeedType < NUM_SEED_TYPES)
+		return &mChosenSeeds[theSeedType];
+	for (auto& cs : mModChosenSeeds)
+	{
+		if (cs.mSeedType == theSeedType)
+			return &cs;
+	}
+	return nullptr;
+}
+
+Rect SeedChooserScreen::GetModPageButtonRect() const
+{
+	return Rect(336, 91, 118, 25);
+}
+#endif
+
 void SeedChooserScreen::GetSeedPositionInChooser(int theIndex, int& x, int& y)
 {
+#ifdef PVZP_MODDING
+	if (theIndex >= PvzMod::kCustomSeedBase)
+	{
+		for (size_t i = 0; i < mModChosenSeeds.size(); ++i)
+		{
+			if (static_cast<int>(mModChosenSeeds[i].mSeedType) == theIndex)
+			{
+				theIndex = static_cast<int>(i % 40);
+				break;
+			}
+		}
+	}
+#endif
 	if (theIndex == SEED_IMITATER)
 	{
 		x = mImitaterButton->mX;
@@ -316,6 +382,10 @@ SeedChooserScreen::~SeedChooserScreen() = default;
 
 unsigned int SeedChooserScreen::SeedNotRecommendedToPick(SeedType theSeedType)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theSeedType) >= PvzMod::kCustomSeedBase)
+		return 0U;
+#endif
 	uint32_t aRecFlags = mBoard->SeedNotRecommendedForLevel(theSeedType);
 	if (TestBit(aRecFlags, NOT_RECOMMENDED_NOCTURNAL) && PickedPlantType(SEED_INSTANT_COFFEE))
 		SetBit(aRecFlags, NOT_RECOMMENDED_NOCTURNAL, false);
@@ -350,7 +420,25 @@ void SeedChooserScreen::Draw(Graphics* g)
 	// the localization key name is wrong
 	PvzpDrawString(g, "[CHOOSE_YOUR_PLANTS]", 229, 110, Sexy::FONT_DWARVENTODCRAFT18YELLOW, Color::White, DS_ALIGN_CENTER);
 
+#ifdef PVZP_MODDING
+	if (!mModChosenSeeds.empty())
+	{
+		Rect aTabRect = GetModPageButtonRect();
+		g->SetColor(mChooserPage > 0 ? Color(46, 125, 50, 235) : Color(36, 74, 44, 235));
+		g->FillRect(aTabRect);
+		g->SetColor(Color(212, 245, 165, 255));
+		g->DrawRect(aTabRect);
+		std::string aTabLabel = (mChooserPage == 0)
+			? std::format("MODS ({})", mModChosenSeeds.size())
+			: "< VANILLA";
+		PvzpDrawString(g, aTabLabel, aTabRect.mX + aTabRect.mWidth / 2, aTabRect.mY + 18, Sexy::FONT_BRIANNETOD12, Color(255, 250, 200), DS_ALIGN_CENTER);
+	}
+#endif
+
 	int aNumSeeds = Has7Rows() ? 48 : 40;
+#ifdef PVZP_MODDING
+	if (mChooserPage == 0)
+#endif
 	for (SeedType aSeedShadow = SEED_PEASHOOTER; aSeedShadow < aNumSeeds; aSeedShadow = (SeedType)(aSeedShadow + 1))
 	{
 		int x, y;
@@ -373,6 +461,21 @@ void SeedChooserScreen::Draw(Graphics* g)
 			g->DrawImage(Sexy::IMAGE_SEEDPACKETSILHOUETTE, x, y);
 		}
 	}
+#ifdef PVZP_MODDING
+	else
+	{
+		const size_t aStart = static_cast<size_t>((mChooserPage - 1) * 40);
+		const size_t aEnd = std::min(mModChosenSeeds.size(), aStart + 40);
+		for (size_t idx = aStart; idx < aEnd; ++idx)
+		{
+			int x, y;
+			GetSeedPositionInChooser(static_cast<int>(idx - aStart), x, y);
+			const ChosenSeed& cs = mModChosenSeeds[idx];
+			if (cs.mSeedState != SEED_IN_CHOOSER)
+				DrawSeedPacket(g, x, y, cs.mSeedType, SEED_NONE, 0, 55, true, false);
+		}
+	}
+#endif
 
 	int aNumSeedsInBank = mBoard->mSeedBank->mNumPackets;
 	for (int anIndex = 0; anIndex < aNumSeedsInBank; anIndex++)
@@ -389,6 +492,10 @@ void SeedChooserScreen::Draw(Graphics* g)
 	{
 		ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
 		ChosenSeedState aSeedState = aChosenSeed.mSeedState;
+#ifdef PVZP_MODDING
+		if (mChooserPage != 0 && aSeedState == SEED_IN_CHOOSER)
+			continue;
+#endif
 		if (mApp->HasSeedType(aSeedType) && aSeedState != SEED_FLYING_TO_BANK && aSeedState != SEED_FLYING_TO_CHOOSER &&
 			aSeedState != SEED_PACKET_HIDDEN && (aSeedState == SEED_IN_CHOOSER || mBoard->mCutScene->mSeedChoosing))
 		{
@@ -408,6 +515,28 @@ void SeedChooserScreen::Draw(Graphics* g)
 		}
 	}
 
+#ifdef PVZP_MODDING
+	for (size_t idx = 0; idx < mModChosenSeeds.size(); ++idx)
+	{
+		const ChosenSeed& cs = mModChosenSeeds[idx];
+		const int aItemPage = 1 + static_cast<int>(idx / 40);
+		if (cs.mSeedState == SEED_IN_CHOOSER && mChooserPage != aItemPage)
+			continue;
+		if (cs.mSeedState != SEED_FLYING_TO_BANK && cs.mSeedState != SEED_FLYING_TO_CHOOSER &&
+			cs.mSeedState != SEED_PACKET_HIDDEN && (cs.mSeedState == SEED_IN_CHOOSER || mBoard->mCutScene->mSeedChoosing))
+		{
+			int aPosX = cs.mX;
+			int aPosY = cs.mY;
+			if (cs.mSeedState == SEED_IN_BANK)
+			{
+				aPosX -= mX;
+				aPosY -= mY;
+			}
+			DrawSeedPacket(g, aPosX, aPosY, cs.mSeedType, cs.mImitaterType, 0, 255, true, false);
+		}
+	}
+#endif
+
 	mImitaterButton->Draw(g);
 	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < NUM_SEEDS_IN_CHOOSER; aSeedType = (SeedType)(aSeedType + 1))
 	{
@@ -418,6 +547,13 @@ void SeedChooserScreen::Draw(Graphics* g)
 			DrawSeedPacket(g, aChosenSeed.mX, aChosenSeed.mY, aChosenSeed.mSeedType, aChosenSeed.mImitaterType, 0, 255, true, false);
 		}
 	}
+#ifdef PVZP_MODDING
+	for (const ChosenSeed& cs : mModChosenSeeds)
+	{
+		if (cs.mSeedState == SEED_FLYING_TO_BANK || cs.mSeedState == SEED_FLYING_TO_CHOOSER)
+			DrawSeedPacket(g, cs.mX, cs.mY, cs.mSeedType, cs.mImitaterType, 0, 255, true, false);
+	}
+#endif
 
 	mStartButton->Draw(g);
 	mRandomButton->Draw(g);
@@ -539,6 +675,18 @@ void SeedChooserScreen::Update()
 			}
 		}
 	}
+#ifdef PVZP_MODDING
+	for (ChosenSeed& aChosenSeed : mModChosenSeeds)
+	{
+		if (aChosenSeed.mSeedState == SEED_FLYING_TO_BANK || aChosenSeed.mSeedState == SEED_FLYING_TO_CHOOSER)
+		{
+			aChosenSeed.mX = PvzpAnimateCurve(aChosenSeed.mTimeStartMotion, aChosenSeed.mTimeEndMotion, mSeedChooserAge, aChosenSeed.mStartX, aChosenSeed.mEndX, CURVE_EASE_IN_OUT);
+			aChosenSeed.mY = PvzpAnimateCurve(aChosenSeed.mTimeStartMotion, aChosenSeed.mTimeEndMotion, mSeedChooserAge, aChosenSeed.mStartY, aChosenSeed.mEndY, CURVE_EASE_IN_OUT);
+			if (mSeedChooserAge >= aChosenSeed.mTimeEndMotion)
+				LandFlyingSeed(aChosenSeed);
+		}
+	}
+#endif
 
 	ShowToolTip();
 	mStartButton->Update();
@@ -717,6 +865,10 @@ void SeedChooserScreen::PickRandomSeeds()
 	}
 	for (SeedType aSeedFlying = SEED_PEASHOOTER; aSeedFlying < NUM_SEEDS_IN_CHOOSER; aSeedFlying = (SeedType)(aSeedFlying + 1))
 		LandFlyingSeed(mChosenSeeds[aSeedFlying]);
+#ifdef PVZP_MODDING
+	for (ChosenSeed& cs : mModChosenSeeds)
+		LandFlyingSeed(cs);
+#endif
 	CloseSeedChooser();
 }
 
@@ -772,8 +924,22 @@ SeedType SeedChooserScreen::SeedHitTest(int x, int y)
 		{
 			ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
 			if (!mApp->HasSeedType(aSeedType) || aChosenSeed.mSeedState == SEED_PACKET_HIDDEN) continue;
+#ifdef PVZP_MODDING
+			if (mChooserPage != 0 && aChosenSeed.mSeedState == SEED_IN_CHOOSER) continue;
+#endif
 			if (Rect(aChosenSeed.mX, aChosenSeed.mY, SEED_PACKET_WIDTH, SEED_PACKET_HEIGHT).Contains(x, y)) return aSeedType;
 		}
+#ifdef PVZP_MODDING
+		for (size_t idx = 0; idx < mModChosenSeeds.size(); ++idx)
+		{
+			const ChosenSeed& cs = mModChosenSeeds[idx];
+			if (cs.mSeedState == SEED_PACKET_HIDDEN) continue;
+			const int aItemPage = 1 + static_cast<int>(idx / 40);
+			if (cs.mSeedState == SEED_IN_CHOOSER && mChooserPage != aItemPage) continue;
+			if (Rect(cs.mX, cs.mY, SEED_PACKET_WIDTH, SEED_PACKET_HEIGHT).Contains(x, y))
+				return cs.mSeedType;
+		}
+#endif
 	}
 	return SEED_NONE;
 }
@@ -788,6 +954,13 @@ SeedType SeedChooserScreen::FindSeedInBank(int theIndexInBank)
 			if (aChosenSeed.mSeedState == SEED_IN_BANK && aChosenSeed.mSeedIndexInBank == theIndexInBank) return aSeedType;
 		}
 	}
+#ifdef PVZP_MODDING
+	for (const ChosenSeed& cs : mModChosenSeeds)
+	{
+		if (cs.mSeedState == SEED_IN_BANK && cs.mSeedIndexInBank == theIndexInBank)
+			return cs.mSeedType;
+	}
+#endif
 	return SEED_NONE;
 }
 
@@ -805,7 +978,13 @@ void SeedChooserScreen::ClickedSeedInBank(ChosenSeed& theChosenSeed)
 		SeedType aSeedType = FindSeedInBank(anIndex);
 		if (aSeedType != SEED_NONE)
 		{
+#ifdef PVZP_MODDING
+			ChosenSeed* aFound = FindChosenSeed(aSeedType);
+			if (!aFound) continue;
+			ChosenSeed& aChosenSeed = *aFound;
+#else
 			ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
+#endif
 			aChosenSeed.mTimeStartMotion = mSeedChooserAge;
 			aChosenSeed.mTimeEndMotion = mSeedChooserAge + 15;
 			aChosenSeed.mStartX = aChosenSeed.mX;
@@ -878,7 +1057,13 @@ void SeedChooserScreen::ShowToolTip()
 			else if (aSeedType != mToolTipSeed)
 			{
 				RemoveToolTip();
+#ifdef PVZP_MODDING
+				ChosenSeed* aFound = FindChosenSeed(aSeedType);
+				if (!aFound) return;
+				ChosenSeed& aChosenSeed = *aFound;
+#else
 				ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
+#endif
 				uint32_t aRecFlags = SeedNotRecommendedToPick(aSeedType);
 				if (SeedNotAllowedToPick(aSeedType))
 				{
@@ -984,7 +1169,24 @@ void SeedChooserScreen::MouseDown(int x, int y, int theClickCount)
 		{
 			LandFlyingSeed(mChosenSeeds[i]);
 		}
+#ifdef PVZP_MODDING
+		for (ChosenSeed& cs : mModChosenSeeds)
+		{
+			LandFlyingSeed(cs);
+		}
+#endif
 	}
+
+#ifdef PVZP_MODDING
+	if (!mModChosenSeeds.empty() && mChooseState == CHOOSE_NORMAL && GetModPageButtonRect().Contains(x, y))
+	{
+		const int aTotalPages = 1 + static_cast<int>((mModChosenSeeds.size() + 39) / 40);
+		mChooserPage = (mChooserPage + 1) % aTotalPages;
+		RemoveToolTip();
+		mApp->PlaySample(Sexy::SOUND_TAP);
+		return;
+	}
+#endif
 
 	if (mChooseState == CHOOSE_VIEW_LAWN)
 	{
@@ -1053,7 +1255,13 @@ void SeedChooserScreen::MouseDown(int x, int y, int theClickCount)
 			}
 			else
 			{
+#ifdef PVZP_MODDING
+				ChosenSeed* aFound = FindChosenSeed(aSeedType);
+				if (!aFound) return;
+				ChosenSeed& aChosenSeed = *aFound;
+#else
 				ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
+#endif
 				if (aChosenSeed.mSeedState == SEED_IN_BANK)
 				{
 					if (aChosenSeed.mCrazyDavePicked)
@@ -1083,6 +1291,13 @@ bool SeedChooserScreen::PickedPlantType(SeedType theSeedType)
 			}
 		}
 	}
+#ifdef PVZP_MODDING
+	for (const ChosenSeed& cs : mModChosenSeeds)
+	{
+		if (cs.mSeedState == SEED_IN_BANK && cs.mSeedType == theSeedType)
+			return true;
+	}
+#endif
 	return false;
 }
 
@@ -1092,7 +1307,13 @@ void SeedChooserScreen::CloseSeedChooser()
 	for (int anIndex = 0; anIndex < mBoard->mSeedBank->mNumPackets; anIndex++)
 	{
 		SeedType aSeedType = FindSeedInBank(anIndex);
+#ifdef PVZP_MODDING
+		ChosenSeed* aFound = FindChosenSeed(aSeedType);
+		if (!aFound) continue;
+		ChosenSeed& aChosenSeed = *aFound;
+#else
 		ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
+#endif
 		SeedPacket& aSeedPacket = mBoard->mSeedBank->mSeedPackets[anIndex];
 		aSeedPacket.SetPacketType(aSeedType, aChosenSeed.mImitaterType);
 		if (aChosenSeed.mRefreshing)

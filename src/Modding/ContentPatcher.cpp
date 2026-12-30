@@ -348,18 +348,29 @@ void ContentPatcher::ApplyEditData(const ParsedPatch& patch, const PatchContext&
 
 			if (obj.contains("name")) rec.displayName = obj["name"].get<std::string>();
 			if (obj.contains("description")) rec.description = obj["description"].get<std::string>();
+			if (obj.contains("flavor")) rec.flavorText = obj["flavor"].get<std::string>();
 			if (obj.contains("cost")) rec.cost = obj["cost"].get<int32_t>();
 			if (obj.contains("refreshTime")) rec.refreshTime = obj["refreshTime"].get<int32_t>();
 			if (obj.contains("health")) rec.maxHealth = obj["health"].get<int32_t>();
 			if (obj.contains("launchRate")) rec.launchRate = obj["launchRate"].get<int32_t>();
 			if (obj.contains("subClass")) rec.subClass = obj["subClass"].get<int32_t>();
+			if (obj.contains("burstCount")) rec.burstCount = obj["burstCount"].get<int32_t>();
+			if (obj.contains("producesSun")) rec.producesSunAmount = obj["producesSun"].get<int32_t>();
+			if (obj.contains("thornsDamage")) rec.thornsDamage = obj["thornsDamage"].get<int32_t>();
+			if (obj.contains("contactStatus")) rec.contactStatusEffect = obj["contactStatus"].get<std::string>();
+			if (obj.contains("contactStatusDuration")) rec.contactStatusDuration = obj["contactStatusDuration"].get<int32_t>();
+			if (obj.contains("fireSound")) rec.fireSoundId = obj["fireSound"].get<std::string>();
 			if (obj.contains("isNocturnal")) rec.isNocturnal = obj["isNocturnal"].get<bool>();
 			if (obj.contains("isAquatic")) rec.isAquatic = obj["isAquatic"].get<bool>();
+			if (obj.contains("isFungus")) rec.isFungus = obj["isFungus"].get<bool>();
+			if (obj.contains("isFlying")) rec.isFlying = obj["isFlying"].get<bool>();
 			if (obj.contains("packetIcon")) rec.packetIconPath = obj["packetIcon"].get<std::string>();
 			if (obj.contains("spriteSheet")) rec.spriteSheet = ParseSpriteSheet(obj["spriteSheet"]);
 			if (obj.contains("projectile"))
 			{
-				int32_t pid = reg.ResolveProjectileId(obj["projectile"].get<std::string>());
+				std::string pKey = obj["projectile"].get<std::string>();
+				int32_t pid = reg.ResolveProjectileId(pKey);
+				if (pid < 0) pid = reg.ResolveProjectileId(ModRegistry::MakeNamespacedId(patch.modId, pKey));
 				if (pid >= 0) rec.projectileType = pid;
 			}
 
@@ -384,6 +395,11 @@ void ContentPatcher::ApplyEditData(const ParsedPatch& patch, const PatchContext&
 			if (obj.contains("speedMultiplier")) rec.speedMultiplier = obj["speedMultiplier"].get<float>();
 			if (obj.contains("pickWeight")) rec.pickWeight = obj["pickWeight"].get<int32_t>();
 			if (obj.contains("startingLevel")) rec.startingLevel = obj["startingLevel"].get<int32_t>();
+			if (obj.contains("firstAllowedWave")) rec.firstAllowedWave = obj["firstAllowedWave"].get<int32_t>();
+			if (obj.contains("zombieValue")) rec.zombieValue = obj["zombieValue"].get<int32_t>();
+			if (obj.contains("scale")) rec.scale = obj["scale"].get<float>();
+			if (obj.contains("tint")) rec.tintRgba = obj["tint"].get<uint32_t>();
+			if (obj.contains("deathSound")) rec.deathSoundId = obj["deathSound"].get<std::string>();
 			if (obj.contains("spriteSheet")) rec.spriteSheet = ParseSpriteSheet(obj["spriteSheet"]);
 
 			if (existing) *existing = std::move(rec);
@@ -407,6 +423,11 @@ void ContentPatcher::ApplyEditData(const ParsedPatch& patch, const PatchContext&
 			if (obj.contains("splashDamage")) rec.splashDamage = obj["splashDamage"].get<int32_t>();
 			if (obj.contains("statusEffect")) rec.statusEffectId = obj["statusEffect"].get<std::string>();
 			if (obj.contains("statusDuration")) rec.statusDurationTicks = obj["statusDuration"].get<int32_t>();
+			if (obj.contains("tint")) rec.tintRgba = obj["tint"].get<uint32_t>();
+			if (obj.contains("rotationSpeed")) rec.rotationSpeed = obj["rotationSpeed"].get<float>();
+			if (obj.contains("scale")) rec.scale = obj["scale"].get<float>();
+			if (obj.contains("isLobbed")) rec.isLobbed = obj["isLobbed"].get<bool>();
+			if (obj.contains("hitSound")) rec.hitSoundId = obj["hitSound"].get<std::string>();
 			if (obj.contains("image")) rec.imagePath = obj["image"].get<std::string>();
 
 			if (existing) *existing = std::move(rec);
@@ -445,6 +466,21 @@ void ContentPatcher::ApplyEditData(const ParsedPatch& patch, const PatchContext&
 			def.damageTakenMultiplier = obj.value("damageTakenMultiplier", 1.0f);
 			def.stunned = obj.value("stunned", false);
 			StatusEffectEngine::Instance().RegisterEffect(std::move(def));
+		}
+	}
+	else if (targetLow == "data/audio")
+	{
+		for (auto& [key, obj] : patch.entries.items())
+		{
+			if (!obj.is_object()) continue;
+			CustomAudioDef a;
+			a.namespacedId = key;
+			a.ownerModId = patch.modId;
+			a.virtualPath = obj.value("file", obj.value("path", ""));
+			a.isMusic = obj.value("isMusic", false);
+			a.defaultVolume = obj.value("volume", 1.0f);
+			if (!a.virtualPath.empty())
+				reg.RegisterAudio(std::move(a));
 		}
 	}
 }

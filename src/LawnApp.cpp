@@ -80,7 +80,9 @@
 #include "widget/Dialog.h"
 #include "SexyAppFramework/resource.h"
 #ifdef PVZP_MODDING
+#include "Modding/ModAssetCache.h"
 #include "Modding/ModEngine.h"
+#include "Modding/ModRegistry.h"
 #include "Modding/EventBus.h"
 namespace PvzMod
 {
@@ -265,6 +267,7 @@ void LawnApp::ShutdownHook()
 		mBoard->TryToSaveGame();
 	}
 #ifdef PVZP_MODDING
+	PvzMod::ModAssetCache::Instance().Clear();
 	PvzMod::ModEngine::Instance().Shutdown();
 #endif
 }
@@ -2333,6 +2336,10 @@ int LawnApp::GetSeedsAvailable()
 
 bool LawnApp::HasSeedType(SeedType theSeedType)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theSeedType) >= PvzMod::kCustomSeedBase)
+		return PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedType)) != nullptr;
+#endif
 	if (IsTrialStageLocked() && theSeedType >= SeedType::SEED_JALAPENO)
 		return false;
 

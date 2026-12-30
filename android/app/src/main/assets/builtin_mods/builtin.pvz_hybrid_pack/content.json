@@ -1,0 +1,217 @@
+{
+  "Format": "1.0",
+  "Changes": [
+    {
+      "Action": "EditData",
+      "Target": "Data/Audio",
+      "Entries": {
+        "laser_zap": { "file": "sounds/hybrid/laser.wav" },
+        "acid_spit": { "file": "sounds/hybrid/acid.wav" },
+        "frost_shot": { "file": "sounds/hybrid/frost.wav" },
+        "knight_fall": { "file": "sounds/hybrid/knight_fall.wav" }
+      }
+    },
+    {
+      "Action": "EditData",
+      "Target": "Data/Projectiles",
+      "Entries": {
+        "laser_beam": {
+          "damage": 32,
+          "speed": 9.5,
+          "pierceCount": 3,
+          "statusEffect": "armor_break",
+          "statusDuration": 180,
+          "tint": 4278251263,
+          "image": "images/hybrid/proj_laser_beam.png"
+        },
+        "venom_orb": {
+          "damage": 24,
+          "speed": 4.4,
+          "statusEffect": "poison",
+          "statusDuration": 240,
+          "rotationSpeed": 0.14,
+          "image": "images/hybrid/proj_venom_orb.png"
+        },
+        "frost_nova": {
+          "damage": 42,
+          "speed": 3.9,
+          "splashRadius": 95,
+          "splashDamage": 24,
+          "statusEffect": "frostbite",
+          "statusDuration": 260,
+          "rotationSpeed": 0.12,
+          "image": "images/hybrid/proj_frost_nova.png"
+        }
+      }
+    },
+    {
+      "Action": "EditData",
+      "Target": "Data/Plants",
+      "Entries": {
+        "laser_pea": {
+          "name": "[HYBRID_LASER_PEA_NAME]",
+          "description": "[HYBRID_LASER_PEA_DESC]",
+          "flavor": "[HYBRID_LASER_PEA_FLAVOR]",
+          "cost": 200,
+          "refreshTime": 750,
+          "health": 350,
+          "launchRate": 135,
+          "subClass": 1,
+          "projectile": "builtin.pvz_hybrid_pack:laser_beam",
+          "fireSound": "builtin.pvz_hybrid_pack:laser_zap",
+          "spriteSheet": {
+            "image": "images/hybrid/laser_pea_sheet.png",
+            "frameWidth": 80,
+            "frameHeight": 80,
+            "animations": {
+              "idle": { "frames": [0, 1, 2, 3], "fps": 7.0, "loop": true },
+              "shoot": { "frames": [4, 5], "fps": 12.0, "loop": false }
+            }
+          }
+        },
+        "venom_shroom": {
+          "name": "[HYBRID_VENOM_SHROOM_NAME]",
+          "description": "[HYBRID_VENOM_SHROOM_DESC]",
+          "flavor": "[HYBRID_VENOM_SHROOM_FLAVOR]",
+          "cost": 150,
+          "refreshTime": 750,
+          "health": 320,
+          "launchRate": 140,
+          "subClass": 1,
+          "isFungus": true,
+          "projectile": "builtin.pvz_hybrid_pack:venom_orb",
+          "fireSound": "builtin.pvz_hybrid_pack:acid_spit",
+          "spriteSheet": {
+            "image": "images/hybrid/venom_shroom_sheet.png",
+            "frameWidth": 80,
+            "frameHeight": 80,
+            "animations": {
+              "idle": { "frames": [0, 1, 2, 3], "fps": 6.5, "loop": true },
+              "shoot": { "frames": [4, 5], "fps": 12.0, "loop": false }
+            }
+          }
+        },
+        "frost_cannon": {
+          "name": "[HYBRID_FROST_CANNON_NAME]",
+          "description": "[HYBRID_FROST_CANNON_DESC]",
+          "flavor": "[HYBRID_FROST_CANNON_FLAVOR]",
+          "cost": 275,
+          "refreshTime": 1000,
+          "health": 400,
+          "launchRate": 205,
+          "subClass": 1,
+          "projectile": "builtin.pvz_hybrid_pack:frost_nova",
+          "fireSound": "builtin.pvz_hybrid_pack:frost_shot",
+          "spriteSheet": {
+            "image": "images/hybrid/frost_cannon_sheet.png",
+            "frameWidth": 80,
+            "frameHeight": 80,
+            "animations": {
+              "idle": { "frames": [0, 1, 2, 3], "fps": 6.0, "loop": true },
+              "shoot": { "frames": [4, 5], "fps": 11.0, "loop": false }
+            }
+          }
+        },
+        "inferno_nut": {
+          "name": "[HYBRID_INFERNO_NUT_NAME]",
+          "description": "[HYBRID_INFERNO_NUT_DESC]",
+          "flavor": "[HYBRID_INFERNO_NUT_FLAVOR]",
+          "cost": 125,
+          "refreshTime": 2000,
+          "health": 5000,
+          "launchRate": 0,
+          "subClass": 0,
+          "thornsDamage": 35,
+          "contactStatus": "burn",
+          "contactStatusDuration": 160,
+          "spriteSheet": {
+            "image": "images/hybrid/inferno_nut_sheet.png",
+            "frameWidth": 80,
+            "frameHeight": 80,
+            "animations": {
+              "idle": { "frames": [0, 1, 2, 3, 4, 5], "fps": 9.0, "loop": true }
+            }
+          }
+        }
+      }
+    },
+    {
+      "Action": "EditData",
+      "Target": "Data/Zombies",
+      "When": { "Config.enableCustomZombies": true },
+      "Entries": {
+        "toxic_zombie": {
+          "name": "[HYBRID_TOXIC_ZOMBIE_NAME]",
+          "description": "[HYBRID_TOXIC_ZOMBIE_DESC]",
+          "health": 420,
+          "speedMultiplier": 1.2,
+          "zombieValue": 2,
+          "startingLevel": 1,
+          "firstAllowedWave": 2,
+          "pickWeight": 900,
+          "spriteSheet": {
+            "image": "images/hybrid/toxic_zombie_sheet.png",
+            "frameWidth": 96,
+            "frameHeight": 112,
+            "offsetX": 18,
+            "offsetY": 10,
+            "animations": {
+              "walk": { "frames": [0, 1, 2, 3], "fps": 7.5, "loop": true },
+              "eat": { "frames": [4, 5], "fps": 9.0, "loop": true }
+            }
+          }
+        },
+        "dark_knight": {
+          "name": "[HYBRID_DARK_KNIGHT_NAME]",
+          "description": "[HYBRID_DARK_KNIGHT_DESC]",
+          "health": 650,
+          "helmHealth": 900,
+          "shieldHealth": 500,
+          "speedMultiplier": 0.85,
+          "zombieValue": 4,
+          "startingLevel": 1,
+          "firstAllowedWave": 4,
+          "pickWeight": 550,
+          "deathSound": "builtin.pvz_hybrid_pack:knight_fall",
+          "spriteSheet": {
+            "image": "images/hybrid/dark_knight_sheet.png",
+            "frameWidth": 96,
+            "frameHeight": 112,
+            "offsetX": 18,
+            "offsetY": 8,
+            "animations": {
+              "walk": { "frames": [0, 1, 2, 3], "fps": 6.5, "loop": true },
+              "eat": { "frames": [4, 5], "fps": 8.0, "loop": true }
+            }
+          }
+        }
+      }
+    },
+    {
+      "Action": "EditData",
+      "Target": "Data/Fusions",
+      "Entries": {
+        "fuse_laser_pea": {
+          "base": "peashooter",
+          "catalyst": "starfruit",
+          "result": "builtin.pvz_hybrid_pack:laser_pea"
+        },
+        "fuse_inferno_nut": {
+          "base": "wall_nut",
+          "catalyst": "torchwood",
+          "result": "builtin.pvz_hybrid_pack:inferno_nut"
+        },
+        "fuse_frost_cannon": {
+          "base": "snow_pea",
+          "catalyst": "melon_pult",
+          "result": "builtin.pvz_hybrid_pack:frost_cannon"
+        },
+        "fuse_venom_shroom": {
+          "base": "puff_shroom",
+          "catalyst": "fume_shroom",
+          "result": "builtin.pvz_hybrid_pack:venom_shroom"
+        }
+      }
+    }
+  ]
+}

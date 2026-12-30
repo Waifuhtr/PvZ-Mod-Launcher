@@ -9,6 +9,7 @@
 #include "ModGameBridge.h"
 #include "EventBus.h"
 #include "LuaRuntime.h"
+#include "ModAssetCache.h"
 #include "ModConsole.h"
 #include "ModEngine.h"
 #include "ModLogger.h"
@@ -291,14 +292,8 @@ public:
 	bool PlaySound(std::string_view soundId) override
 	{
 		if (!gLawnApp) return false;
-		if (auto* custom = ModRegistry::Instance().FindAudio(soundId))
-		{
-			if (custom->nativeSoundId >= 0)
-			{
-				gLawnApp->PlaySample(custom->nativeSoundId);
-				return true;
-			}
-		}
+		if (ModAssetCache::Instance().PlaySound(soundId))
+			return true;
 		gLawnApp->PlayFoley(FoleyType::FOLEY_THROW);
 		return true;
 	}
@@ -359,9 +354,10 @@ public:
 		gCurrentDrawGraphics->DrawRect(x, y, w, h);
 	}
 
-	void DrawVfsImage(std::string_view, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t) override
+	void DrawVfsImage(std::string_view vfsPath, int32_t dstX, int32_t dstY, int32_t dstW, int32_t dstH, int32_t, int32_t) override
 	{
-		// Extended in SpriteSheet runtime texture cache
+		if (!gCurrentDrawGraphics) return;
+		ModAssetCache::Instance().DrawVfsImage(gCurrentDrawGraphics, vfsPath, dstX, dstY, dstW, dstH);
 	}
 };
 

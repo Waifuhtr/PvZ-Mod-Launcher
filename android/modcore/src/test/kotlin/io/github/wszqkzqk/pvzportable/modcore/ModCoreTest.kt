@@ -166,7 +166,7 @@ class ModCoreTest {
             storage.ensureLayout()
             builtinDir!!.copyRecursively(storage.modsDir, overwrite = true)
             val mods = storage.scanInstalledMods()
-            assertEquals("Expected 5 bundled built-in mods", 5, mods.size)
+            assertEquals("Expected 6 bundled built-in mods", 6, mods.size)
             for (m in mods) {
                 assertTrue("Mod ${m.manifest.uniqueId} should have config_schema.json", m.hasConfigSchema)
                 val schema = storage.loadConfigSchema(m)

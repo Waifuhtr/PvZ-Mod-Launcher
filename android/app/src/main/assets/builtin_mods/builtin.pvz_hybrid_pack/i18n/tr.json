@@ -1,0 +1,19 @@
+{
+  "HYBRID_LASER_PEA_NAME": "Lazer Bezelye",
+  "HYBRID_LASER_PEA_DESC": "3 zombiyi birden delen yüksek hızlı cyan lazer ışını ateşler ve zırhlarını kırar.",
+  "HYBRID_LASER_PEA_FLAVOR": "Füzyon: Bezelye Atar + Yıldız Meyvesi. Gözlüğünü çıkarmayı asla sevmez.",
+  "HYBRID_VENOM_SHROOM_NAME": "Zehir Mantarı",
+  "HYBRID_VENOM_SHROOM_DESC": "Zombilere istiflenen zehir (DoT) uygulayan asit sporları fırlatır.",
+  "HYBRID_VENOM_SHROOM_FLAVOR": "Füzyon: Puf Mantarı + Duman Mantarı. Laboratuvardan kaçmış olabilir.",
+  "HYBRID_FROST_CANNON_NAME": "Kırağı Topu",
+  "HYBRID_FROST_CANNON_DESC": "Geniş alana buz kristali patlaması ve dondurucu yavaşlatma uygular.",
+  "HYBRID_FROST_CANNON_FLAVOR": "Füzyon: Kar Bezelyesi + Kavun Mancınığı.",
+  "HYBRID_INFERNO_NUT_NAME": "Alevli Ceviz",
+  "HYBRID_INFERNO_NUT_DESC": "5000 HP ateşli kalkan! Kendisini ısıran zombilere diken hasarı ve yanma uygular.",
+  "HYBRID_INFERNO_NUT_FLAVOR": "Füzyon: Duvar Cevizi + Meşale Kütüğü. Dokunan pişman olur.",
+  "HYBRID_TOXIC_ZOMBIE_NAME": "Zehirli Zombi",
+  "HYBRID_TOXIC_ZOMBIE_DESC": "Radyoaktif laboratuvardan fırlamış hızlı ve dayanıklı mutant zombi.",
+  "HYBRID_DARK_KNIGHT_NAME": "Karanlık Şövalye",
+  "HYBRID_DARK_KNIGHT_DESC": "Ağır miğfer ve kule kalkanı taşıyan seçkin mini-boss zombi.",
+  "hybrid.welcome": "PvZ Hybrid Paketi Aktif! Bitki seçiminde 'MODS' sekmesine bak veya konsola 'hybrid_demo' yaz!"
+}

@@ -37,8 +37,10 @@
 #include "graphics/Graphics.h"
 #ifdef PVZP_MODDING
 #include "../Modding/EventBus.h"
+#include "../Modding/ModAssetCache.h"
 #include "../Modding/ModRegistry.h"
 #include "../Modding/StatusEffectEngine.h"
+#include "graphics/MemoryImage.h"
 #endif
 
 constinit const ProjectileDefinition gProjectileDefinition[] = {
@@ -159,6 +161,16 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mAnimCounter = 0;
 	mX = static_cast<int>(mPosX);
 	mY = static_cast<int>(mPosY);
+#ifdef PVZP_MODDING
+	mModPierceRemaining = 0;
+	mModHitZombieIds.clear();
+	if (const auto* aProjRec = PvzMod::ModRegistry::Instance().FindProjectile(static_cast<int32_t>(mProjectileType)))
+	{
+		mModPierceRemaining = std::max(0, aProjRec->pierceCount);
+		if (aProjRec->rotationSpeed != 0.0f)
+			mRotationSpeed = aProjRec->rotationSpeed;
+	}
+#endif
 }
 
 Plant* Projectile::FindCollisionTargetPlant()
@@ -241,6 +253,14 @@ Zombie* Projectile::FindCollisionTarget()
 	{
 		if (aZombie->mDead)
 			continue;
+#ifdef PVZP_MODDING
+		if (!mModHitZombieIds.empty())
+		{
+			uint32_t aZid = static_cast<uint32_t>(mBoard->ZombieGetID(aZombie));
+			if (std::find(mModHitZombieIds.begin(), mModHitZombieIds.end(), aZid) != mModHitZombieIds.end())
+				continue;
+		}
+#endif
 		if ((aZombie->mZombieType == ZombieType::ZOMBIE_BOSS || aZombie->mRow == mRow) && aZombie->EffectedByDamage(static_cast<unsigned int>(mDamageRangeFlags)))
 		{
 			if (aZombie->mZombiePhase == ZombiePhase::PHASE_SNORKEL_WALKING_IN_POOL && mPosZ <= 45.0f)
@@ -473,6 +493,14 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 	{
 		if (aZombie->mDead)
 			continue;
+#ifdef PVZP_MODDING
+		if (!mModHitZombieIds.empty())
+		{
+			uint32_t aZid = static_cast<uint32_t>(mBoard->ZombieGetID(aZombie));
+			if (std::find(mModHitZombieIds.begin(), mModHitZombieIds.end(), aZid) != mModHitZombieIds.end())
+				continue;
+		}
+#endif
 		if (aZombie != theZombie && IsZombieHitBySplash(aZombie))
 		{
 			aZombiesGetSplashed++;
@@ -498,6 +526,14 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 	{
 		if (aZombie->mDead)
 			continue;
+#ifdef PVZP_MODDING
+		if (!mModHitZombieIds.empty())
+		{
+			uint32_t aZid = static_cast<uint32_t>(mBoard->ZombieGetID(aZombie));
+			if (std::find(mModHitZombieIds.begin(), mModHitZombieIds.end(), aZid) != mModHitZombieIds.end())
+				continue;
+		}
+#endif
 		if (IsZombieHitBySplash(aZombie))
 		{
 			unsigned int aDamageFlags = GetDamageFlags(aZombie);
@@ -722,6 +758,14 @@ void Projectile::UpdateNormalMotion()
 	}
 	else
 	{
+#ifdef PVZP_MODDING
+		if (const auto* aProjRec = PvzMod::ModRegistry::Instance().FindProjectile(static_cast<int32_t>(mProjectileType));
+			aProjRec && aProjRec->speed > 0.0f)
+		{
+			mPosX += aProjRec->speed;
+		}
+		else
+#endif
 		mPosX += 3.33f;
 	}
 
@@ -851,6 +895,9 @@ void Projectile::DoImpact(Zombie* theZombie)
 	{
 		if (const auto* aProjRec = PvzMod::ModRegistry::Instance().FindProjectile(static_cast<int32_t>(mProjectileType)))
 		{
+			if (!aProjRec->hitSoundId.empty())
+				PvzMod::ModAssetCache::Instance().PlaySound(aProjRec->hitSoundId);
+
 			if (!aProjRec->statusEffectId.empty() && aProjRec->statusDurationTicks > 0)
 			{
 				uint32_t aZid = static_cast<uint32_t>(mBoard->ZombieGetID(theZombie));
@@ -860,6 +907,35 @@ void Projectile::DoImpact(Zombie* theZombie)
 					aProjRec->statusDurationTicks,
 					1,
 					aProjRec->ownerModId);
+			}
+
+			// Custom AoE splash damage for modded projectiles
+			if (aProjRec->splashRadius > 0 && aProjRec->splashDamage > 0)
+			{
+				const float aCx = mPosX + mWidth * 0.5f;
+				const float aCy = mPosY + mHeight * 0.5f;
+				const float aRadSq = static_cast<float>(aProjRec->splashRadius * aProjRec->splashRadius);
+				for (Zombie* aOther : mBoard->mZombies)
+				{
+					if (!aOther || aOther->mDead || aOther == theZombie || aOther->mMindControlled) continue;
+					if (std::abs(aOther->mRow - mRow) > 1) continue;
+					float aDx = (aOther->mPosX + 40.0f) - aCx;
+					float aDy = (aOther->mPosY + 60.0f) - aCy;
+					if (aDx * aDx + aDy * aDy <= aRadSq)
+					{
+						aOther->TakeDamage(aProjRec->splashDamage, 0U);
+						if (!aProjRec->statusEffectId.empty() && aProjRec->statusDurationTicks > 0)
+						{
+							uint32_t aOid = static_cast<uint32_t>(mBoard->ZombieGetID(aOther));
+							PvzMod::StatusEffectEngine::Instance().Apply(
+								{PvzMod::EntityKind::Zombie, aOid},
+								aProjRec->statusEffectId,
+								aProjRec->statusDurationTicks,
+								1,
+								aProjRec->ownerModId);
+						}
+					}
+				}
 			}
 		}
 	}
@@ -976,6 +1052,14 @@ void Projectile::DoImpact(Zombie* theZombie)
 		}
 	}
 
+#ifdef PVZP_MODDING
+	if (theZombie && mBoard && mModPierceRemaining > 0)
+	{
+		mModHitZombieIds.push_back(static_cast<uint32_t>(mBoard->ZombieGetID(theZombie)));
+		mModPierceRemaining--;
+		return;
+	}
+#endif
 	Die();
 }
 
@@ -1016,6 +1100,46 @@ void Projectile::Update()
 
 void Projectile::Draw(Graphics* g)
 {
+#ifdef PVZP_MODDING
+	if (const auto* aProjRec = PvzMod::ModRegistry::Instance().FindProjectile(static_cast<int32_t>(mProjectileType));
+		aProjRec && (aProjRec->isCustom || !aProjRec->imagePath.empty()))
+	{
+		if (Sexy::MemoryImage* aCustomImg = !aProjRec->imagePath.empty()
+			? PvzMod::ModAssetCache::Instance().GetOrLoadImage(aProjRec->imagePath) : nullptr)
+		{
+			const float aS = aProjRec->scale > 0.05f ? aProjRec->scale : 1.0f;
+			const int aW = static_cast<int>(aCustomImg->mWidth * aS);
+			const int aH = static_cast<int>(aCustomImg->mHeight * aS);
+			Rect aSrc(0, 0, aCustomImg->mWidth, aCustomImg->mHeight);
+			Rect aDst(0, 0, aW, aH);
+			if (FloatApproxEqual(mRotation, 0.0f))
+			{
+				g->DrawImage(aCustomImg, aDst, aSrc);
+			}
+			else
+			{
+				SexyTransform2D aTransform;
+				PvzpScaleRotateTransformMatrix(aTransform,
+					mPosX + aCustomImg->mWidth * 0.5f + mBoard->mX,
+					mPosZ + mPosY + aCustomImg->mHeight * 0.5f + mBoard->mY,
+					mRotation, aS, aS);
+				PvzpBltMatrix(g, aCustomImg, aTransform, g->mClipRect, Color::White, g->mDrawMode, aSrc, g->mFilter);
+			}
+			return;
+		}
+		else if (aProjRec->isCustom)
+		{
+			uint32_t aCol = aProjRec->tintRgba;
+			int aA = static_cast<int>((aCol >> 24) & 0xFF);
+			if (aA == 0) aA = 255;
+			g->SetColor(Color((aCol >> 16) & 0xFF, (aCol >> 8) & 0xFF, aCol & 0xFF, aA));
+			g->FillRect(4, 8, 28, 12);
+			g->SetColor(Color(255, 255, 255, 200));
+			g->FillRect(8, 11, 20, 6);
+			return;
+		}
+	}
+#endif
 	const ProjectileDefinition& aProjectileDef = GetProjectileDef();
 
 	Image* aImage = nullptr;

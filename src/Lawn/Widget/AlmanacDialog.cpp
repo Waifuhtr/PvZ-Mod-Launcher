@@ -28,6 +28,11 @@
 #include "../SeedPacket.h"
 #include "../../LawnApp.h"
 #include "AlmanacDialog.h"
+#ifdef PVZP_MODDING
+#include "../../Modding/ModAssetCache.h"
+#include "../../Modding/ModRegistry.h"
+#include <unordered_set>
+#endif
 #include "../../Resources.h"
 #include "../System/Music.h"
 #include "../../GameConstants.h"
@@ -168,6 +173,9 @@ void AlmanacDialog::SetupZombie()
 void AlmanacDialog::SetPage(AlmanacPage thePage)
 {
 	mOpenPage = thePage;
+#ifdef PVZP_MODDING
+	mShowModPage = false;
+#endif
 	ClearPlantsAndZombies();
 
 	if (mOpenPage == AlmanacPage::ALMANAC_PAGE_INDEX)
@@ -277,6 +285,32 @@ void AlmanacDialog::DrawPlants(Graphics* g)
 	PvzpDrawString(g, "[SUBURBAN_ALMANAC_PLANTS]", BOARD_WIDTH / 2, 48, Sexy::FONT_HOUSEOFTERROR20, Color(213, 159, 43), DrawStringJustification::DS_ALIGN_CENTER);
 
 	SeedType aSeedMouseOn = SeedHitTest(mApp->mWidgetManager->mLastMouseX, mApp->mWidgetManager->mLastMouseY);
+#ifdef PVZP_MODDING
+	auto aCustomPlants = PvzMod::ModRegistry::Instance().GetCustomPlants();
+	if (!aCustomPlants.empty())
+	{
+		Rect aTab = GetModTabRect();
+		g->SetColor(mShowModPage ? Color(46, 125, 50, 235) : Color(60, 48, 30, 225));
+		g->FillRect(aTab);
+		g->SetColor(Color(235, 210, 120));
+		g->DrawRect(aTab);
+		std::string aLbl = mShowModPage ? "< VANILLA" : std::format("MODS ({})", aCustomPlants.size());
+		PvzpDrawString(g, aLbl, aTab.mX + aTab.mWidth / 2, aTab.mY + 20, Sexy::FONT_BRIANNETOD12, Color(255, 250, 200), DS_ALIGN_CENTER);
+	}
+	if (mShowModPage)
+	{
+		for (size_t idx = 0; idx < aCustomPlants.size() && idx < 40; ++idx)
+		{
+			SeedType aCustomSeed = static_cast<SeedType>(aCustomPlants[idx]->seedType);
+			int aPosX = static_cast<int>(idx % 8) * 52 + 26;
+			int aPosY = static_cast<int>(idx / 8) * 78 + 92;
+			DrawSeedPacket(g, aPosX, aPosY, aCustomSeed, SeedType::SEED_NONE, 0, 255, true, false);
+			if (aCustomSeed == aSeedMouseOn || aCustomSeed == mSelectedSeed)
+				g->DrawImage(Sexy::IMAGE_SEEDPACKETFLASH, aPosX, aPosY);
+		}
+	}
+	else
+#endif
 	for (SeedType aSeedType = SeedType::SEED_PEASHOOTER; aSeedType < NUM_ALMANAC_SEEDS; aSeedType = (SeedType)(aSeedType + 1))
 	{
 		int aPosX, aPosY;
@@ -333,6 +367,25 @@ void AlmanacDialog::DrawPlants(Graphics* g)
 	const PlantDefinition& aPlantDef = GetPlantDefinition(mSelectedSeed);
 	std::string aName = Plant::GetNameString(mSelectedSeed, SEED_NONE);
 	std::string aDescriptionName = std::format("[{}_DESCRIPTION]", aPlantDef.mPlantName);
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(mSelectedSeed) >= PvzMod::kCustomSeedBase)
+	{
+		if (const auto* aModRec = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSelectedSeed)))
+		{
+			std::string aDesc = aModRec->description;
+			if (!aDesc.empty() && aDesc.front() == '[')
+				aDesc = std::string(PvzpStringTranslate(aDesc));
+			if (!aModRec->flavorText.empty())
+			{
+				std::string aFlv = aModRec->flavorText;
+				if (aFlv.front() == '[') aFlv = std::string(PvzpStringTranslate(aFlv));
+				if (!aDesc.empty()) aDesc += "\n\n";
+				aDesc += aFlv;
+			}
+			aDescriptionName = aDesc.empty() ? aModRec->namespacedId : aDesc;
+		}
+	}
+#endif
 	PvzpDrawString(g, aName, 617, 288, Sexy::FONT_DWARVENTODCRAFT18YELLOW, Color::White, DS_ALIGN_CENTER);
 	PvzpDrawStringWrapped(g, aDescriptionName, Rect(485, 309, 258, 230), Sexy::FONT_BRIANNETOD12, Color(40, 50, 90), DS_ALIGN_LEFT);
 
@@ -357,6 +410,44 @@ void AlmanacDialog::DrawZombies(Graphics* g)
 	PvzpDrawString(g, "[SUBURBAN_ALMANAC_ZOMBIES]", BOARD_WIDTH / 2, 54, Sexy::FONT_DWARVENTODCRAFT24, Color(0, 196, 0), DS_ALIGN_CENTER);
 
 	ZombieType aZombieMouseOn = ZombieHitTest(mApp->mWidgetManager->mLastMouseX, mApp->mWidgetManager->mLastMouseY);
+#ifdef PVZP_MODDING
+	auto aCustomZombies = PvzMod::ModRegistry::Instance().GetCustomZombies();
+	if (!aCustomZombies.empty())
+	{
+		Rect aTab = GetModTabRect();
+		g->SetColor(mShowModPage ? Color(46, 125, 50, 235) : Color(36, 48, 36, 225));
+		g->FillRect(aTab);
+		g->SetColor(Color(165, 245, 165));
+		g->DrawRect(aTab);
+		std::string aLbl = mShowModPage ? "< VANILLA" : std::format("MODS ({})", aCustomZombies.size());
+		PvzpDrawString(g, aLbl, aTab.mX + aTab.mWidth / 2, aTab.mY + 20, Sexy::FONT_BRIANNETOD12, Color(230, 255, 230), DS_ALIGN_CENTER);
+	}
+	if (mShowModPage)
+	{
+		for (size_t idx = 0; idx < aCustomZombies.size() && idx < 25; ++idx)
+		{
+			const auto* aZRec = aCustomZombies[idx];
+			ZombieType aCustomZ = static_cast<ZombieType>(aZRec->zombieType);
+			int aPosX = static_cast<int>(idx % 5) * 85 + 22;
+			int aPosY = static_cast<int>(idx / 5) * 80 + 86;
+			g->DrawImage(Sexy::IMAGE_ALMANAC_ZOMBIEWINDOW, aPosX, aPosY);
+			Graphics aZG(*g);
+			aZG.SetClipRect(aPosX + 2, aPosY + 2, 72, 72);
+			PvzMod::ModAssetCache::Instance().DrawCustomZombieIcon(&aZG, *aZRec, static_cast<float>(aPosX + 4), static_cast<float>(aPosY + 4));
+			g->DrawImage(Sexy::IMAGE_ALMANAC_ZOMBIEWINDOW2, aPosX, aPosY);
+			if (aCustomZ == aZombieMouseOn || aCustomZ == mSelectedZombie)
+			{
+				g->SetDrawMode(Graphics::DRAWMODE_ADDITIVE);
+				g->SetColor(Color(255, 255, 255, 64));
+				g->SetColorizeImages(true);
+				g->DrawImage(Sexy::IMAGE_ALMANAC_ZOMBIEWINDOW2, aPosX, aPosY);
+				g->SetDrawMode(Graphics::DRAWMODE_NORMAL);
+				g->SetColorizeImages(false);
+			}
+		}
+	}
+	else
+#endif
 	for (int i = 0; i < NUM_ALMANAC_ZOMBIES; i++)
 	{
 		ZombieType aZombieType = GetZombieType(i);
@@ -458,6 +549,17 @@ void AlmanacDialog::DrawZombies(Graphics* g)
 
 	const ZombieDefinition& aZombieDef = GetZombieDefinition(mSelectedZombie);
 	std::string aName = ZombieHasSilhouette(mSelectedZombie) ? "???" : std::format("[{}]", aZombieDef.mZombieName);
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(mSelectedZombie) >= PvzMod::kCustomZombieBase)
+	{
+		if (const auto* aZRec = PvzMod::ModRegistry::Instance().FindZombie(static_cast<int32_t>(mSelectedZombie)))
+		{
+			aName = aZRec->displayName;
+			if (!aName.empty() && aName.front() == '[')
+				aName = std::string(PvzpStringTranslate(aName));
+		}
+	}
+#endif
 	PvzpDrawString(g, aName, 613, 362, Sexy::FONT_DWARVENTODCRAFT18GREENINSET, Color(190, 255, 235, 255), DS_ALIGN_CENTER);
 
 	std::string aDescription;
@@ -465,6 +567,18 @@ void AlmanacDialog::DrawZombies(Graphics* g)
 	if (ZombieHasDescription(mSelectedZombie))
 	{
 		aDescription = PvzpStringTranslate(std::format("[{}_DESCRIPTION]", aZombieDef.mZombieName));
+#ifdef PVZP_MODDING
+		if (static_cast<int32_t>(mSelectedZombie) >= PvzMod::kCustomZombieBase)
+		{
+			if (const auto* aZRec = PvzMod::ModRegistry::Instance().FindZombie(static_cast<int32_t>(mSelectedZombie)))
+			{
+				aDescription = aZRec->description;
+				if (!aDescription.empty() && aDescription.front() == '[')
+					aDescription = std::string(PvzpStringTranslate(aDescription));
+				aDescription += std::format("\n\nHP: {} | Armor: {}", aZRec->bodyHealth, aZRec->helmHealth + aZRec->shieldHealth);
+			}
+		}
+#endif
 		aAlign = DS_ALIGN_LEFT;
 	}
 	else
@@ -532,6 +646,20 @@ SeedType AlmanacDialog::SeedHitTest(int x, int y)
 {
 	if (mMouseVisible && mOpenPage == AlmanacPage::ALMANAC_PAGE_PLANTS)
 	{
+#ifdef PVZP_MODDING
+		if (mShowModPage)
+		{
+			auto aCustomPlants = PvzMod::ModRegistry::Instance().GetCustomPlants();
+			for (size_t idx = 0; idx < aCustomPlants.size() && idx < 40; ++idx)
+			{
+				int aPosX = static_cast<int>(idx % 8) * 52 + 26;
+				int aPosY = static_cast<int>(idx / 8) * 78 + 92;
+				if (Rect(aPosX, aPosY, SEED_PACKET_WIDTH, SEED_PACKET_HEIGHT).Contains(x, y))
+					return static_cast<SeedType>(aCustomPlants[idx]->seedType);
+			}
+			return SeedType::SEED_NONE;
+		}
+#endif
 		for (SeedType aSeedType = SeedType::SEED_PEASHOOTER; aSeedType < NUM_ALMANAC_SEEDS; aSeedType = (SeedType)(aSeedType + 1))
 		{
 			if (mApp->HasSeedType(aSeedType))
@@ -558,6 +686,10 @@ bool AlmanacDialog::ZombieHasSilhouette(ZombieType theZombieType)
 
 bool AlmanacDialog::ZombieIsShown(ZombieType theZombieType)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theZombieType) >= PvzMod::kCustomZombieBase)
+		return true;
+#endif
 	// trial mode only shows zombies up to the Snorkel Zombie
 	if (mApp->IsTrialStageLocked() && theZombieType > ZombieType::ZOMBIE_SNORKEL)
 		return false;
@@ -584,6 +716,10 @@ bool AlmanacDialog::ZombieIsShown(ZombieType theZombieType)
 
 bool AlmanacDialog::ZombieHasDescription(ZombieType theZombieType)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theZombieType) >= PvzMod::kCustomZombieBase)
+		return true;
+#endif
 	int aLevel = mApp->mPlayerInfo->GetLevel();
 	int aStart = GetZombieDefinition(theZombieType).mStartingLevel;
 
@@ -619,6 +755,20 @@ ZombieType AlmanacDialog::ZombieHitTest(int x, int y)
 {
 	if (mMouseVisible && mOpenPage == AlmanacPage::ALMANAC_PAGE_ZOMBIES)
 	{
+#ifdef PVZP_MODDING
+		if (mShowModPage)
+		{
+			auto aCustomZombies = PvzMod::ModRegistry::Instance().GetCustomZombies();
+			for (size_t idx = 0; idx < aCustomZombies.size() && idx < 25; ++idx)
+			{
+				int aPosX = static_cast<int>(idx % 5) * 85 + 22;
+				int aPosY = static_cast<int>(idx / 5) * 80 + 86;
+				if (Rect(aPosX, aPosY, 76, 76).Contains(x, y))
+					return static_cast<ZombieType>(aCustomZombies[idx]->zombieType);
+			}
+			return ZombieType::ZOMBIE_INVALID;
+		}
+#endif
 		for (int i = 0; i < NUM_ALMANAC_ZOMBIES; i++)
 		{
 			ZombieType aZombieType = GetZombieType(i);
@@ -648,6 +798,31 @@ void AlmanacDialog::MouseDown(int x, int y, [[maybe_unused]] int theClickCount)
 		mApp->PlaySample(Sexy::SOUND_TAP);
 	if (mZombieButton->IsMouseOver())
 		mApp->PlaySample(Sexy::SOUND_GRAVEBUTTON);
+
+#ifdef PVZP_MODDING
+	if ((mOpenPage == AlmanacPage::ALMANAC_PAGE_PLANTS && !PvzMod::ModRegistry::Instance().GetCustomPlants().empty()) ||
+		(mOpenPage == AlmanacPage::ALMANAC_PAGE_ZOMBIES && !PvzMod::ModRegistry::Instance().GetCustomZombies().empty()))
+	{
+		if (GetModTabRect().Contains(x, y))
+		{
+			mShowModPage = !mShowModPage;
+			if (mOpenPage == AlmanacPage::ALMANAC_PAGE_PLANTS)
+			{
+				auto aCp = PvzMod::ModRegistry::Instance().GetCustomPlants();
+				mSelectedSeed = (mShowModPage && !aCp.empty()) ? static_cast<SeedType>(aCp[0]->seedType) : SeedType::SEED_PEASHOOTER;
+				SetupPlant();
+			}
+			else if (mOpenPage == AlmanacPage::ALMANAC_PAGE_ZOMBIES)
+			{
+				auto aCz = PvzMod::ModRegistry::Instance().GetCustomZombies();
+				mSelectedZombie = (mShowModPage && !aCz.empty()) ? static_cast<ZombieType>(aCz[0]->zombieType) : ZombieType::ZOMBIE_NORMAL;
+				SetupZombie();
+			}
+			mApp->PlaySample(Sexy::SOUND_TAP);
+			return;
+		}
+	}
+#endif
 
 	SeedType aSeedType = SeedHitTest(x, y);
 	if (aSeedType != SeedType::SEED_NONE && aSeedType != mSelectedSeed)
@@ -687,5 +862,6 @@ void AlmanacInitForPlayer()
 
 void AlmanacPlayerDefeatedZombie(ZombieType theZombieType)
 {
-	gZombieDefeated[theZombieType] = true;
+	if (theZombieType >= 0 && theZombieType < ZombieType::NUM_ZOMBIE_TYPES)
+		gZombieDefeated[theZombieType] = true;
 }

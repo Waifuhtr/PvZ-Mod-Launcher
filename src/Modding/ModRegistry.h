@@ -56,6 +56,12 @@ struct PlantStatsRecord
 	int32_t reanimationType = -1;
 	int32_t packetIndex = 0;
 	int32_t projectileType = 0;
+	int32_t burstCount = 1;
+	int32_t producesSunAmount = 0;
+	int32_t thornsDamage = 0;
+	std::string contactStatusEffect;
+	int32_t contactStatusDuration = 0;
+	std::string fireSoundId;
 	bool isNocturnal = false;
 	bool isAquatic = false;
 	bool isFungus = false;
@@ -85,6 +91,9 @@ struct ZombieStatsRecord
 	int32_t reanimationType = -1;
 	bool canGoInPool = false;
 	bool canGoOnHighGround = true;
+	uint32_t tintRgba = 0xFFFFFFFFu;
+	float scale = 1.0f;
+	std::string deathSoundId;
 	bool isCustom = false;
 	std::string ownerModId;
 	SpriteSheetSpec spriteSheet;
@@ -103,6 +112,10 @@ struct ProjectileStatsRecord
 	std::string statusEffectId;
 	int32_t statusDurationTicks = 0;
 	uint32_t tintRgba = 0xFFFFFFFFu;
+	float rotationSpeed = 0.0f;
+	float scale = 1.0f;
+	bool isLobbed = false;
+	std::string hitSoundId;
 	std::string imagePath;
 	bool isCustom = false;
 	std::string ownerModId;

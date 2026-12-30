@@ -1,0 +1,13 @@
+{
+  "SchemaVersion": 1,
+  "UniqueID": "builtin.pvz_hybrid_pack",
+  "Name": "PvZ Hybrid & Yeni Varlık Paketi",
+  "Author": "PvZ-SMAPI",
+  "Version": "1.0.0",
+  "MinimumApiVersion": "1.0.0",
+  "Description": "4 özel PNG animasyonlu yeni bitki (Lazer Bezelye, Zehir Mantarı, Kırağı Topu, Alevli Ceviz), 2 yeni zombi (Zehirli Zombi, Karanlık Şövalye), 3 özel mermi, özel WAV sesler ve füzyon tarifleri!",
+  "EntryLua": "main.lua",
+  "ContentFile": "content.json",
+  "ConfigSchema": "config_schema.json",
+  "Tags": ["ContentPack", "Hybrid", "Plants", "Zombies"]
+}

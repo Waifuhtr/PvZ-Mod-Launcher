@@ -23,6 +23,9 @@
 #define PVZP_LAWN_PROJECTILE_H
 
 #include <cstdint>
+#ifdef PVZP_MODDING
+#include <vector>
+#endif
 #include "../ConstEnums.h"
 #include "misc/Rect.h"
 #include "GameObject.h"
@@ -74,6 +77,10 @@ public:
 	int32_t                 mCobTargetRow;
 	ZombieID                mTargetZombieID;
 	int32_t                 mLastPortalX;
+#ifdef PVZP_MODDING
+	int32_t                 mModPierceRemaining = 0;
+	std::vector<uint32_t>   mModHitZombieIds;
+#endif
 
 public:
 	Projectile();

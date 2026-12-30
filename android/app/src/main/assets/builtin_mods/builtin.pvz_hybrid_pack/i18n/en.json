@@ -1,0 +1,19 @@
+{
+  "HYBRID_LASER_PEA_NAME": "Laser Peashooter",
+  "HYBRID_LASER_PEA_DESC": "Fires high-velocity cyan laser beams that pierce 3 zombies and apply armor break.",
+  "HYBRID_LASER_PEA_FLAVOR": "Fusion: Peashooter + Starfruit. Refuses to take off its visor.",
+  "HYBRID_VENOM_SHROOM_NAME": "Venom Shroom",
+  "HYBRID_VENOM_SHROOM_DESC": "Launches corrosive venom orbs that inflict stacking poison damage over time.",
+  "HYBRID_VENOM_SHROOM_FLAVOR": "Fusion: Puff-shroom + Fume-shroom.",
+  "HYBRID_FROST_CANNON_NAME": "Frost Cannon",
+  "HYBRID_FROST_CANNON_DESC": "Blasts icy nova crystals dealing AoE splash damage and frostbite slow.",
+  "HYBRID_FROST_CANNON_FLAVOR": "Fusion: Snow Pea + Melon-pult.",
+  "HYBRID_INFERNO_NUT_NAME": "Inferno-nut",
+  "HYBRID_INFERNO_NUT_DESC": "5000 HP blazing wall! Scorches biting zombies with thorns damage and burn.",
+  "HYBRID_INFERNO_NUT_FLAVOR": "Fusion: Wall-nut + Torchwood.",
+  "HYBRID_TOXIC_ZOMBIE_NAME": "Toxic Zombie",
+  "HYBRID_TOXIC_ZOMBIE_DESC": "A fast radioactive mutant zombie escaped from the lab.",
+  "HYBRID_DARK_KNIGHT_NAME": "Dark Knight Zombie",
+  "HYBRID_DARK_KNIGHT_DESC": "Heavily armored elite zombie wielding a horned helm and tower shield.",
+  "hybrid.welcome": "PvZ Hybrid Pack Active! Check the 'MODS' tab in Seed Chooser or run 'hybrid_demo' in console!"
+}

@@ -49,6 +49,7 @@
 #include "graphics/Graphics.h"
 #ifdef PVZP_MODDING
 #include "../Modding/EventBus.h"
+#include "../Modding/ModAssetCache.h"
 #include "../Modding/ModRegistry.h"
 #include "../Modding/StatusEffectEngine.h"
 #endif
@@ -6343,6 +6344,30 @@ void Zombie::Draw(Graphics* g)
 	}
 	if (mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL || mFromWave == Zombie::ZOMBIE_WAVE_UI)
 	{
+#ifdef PVZP_MODDING
+		if (const auto* aModZ = PvzMod::ModRegistry::Instance().FindZombie(static_cast<int32_t>(mZombieType));
+			aModZ && aModZ->spriteSheet.Valid())
+		{
+			DrawShadow(g);
+			uint32_t aTint = aModZ->tintRgba;
+			if (mBoard)
+			{
+				uint32_t aZid = static_cast<uint32_t>(mBoard->ZombieGetID(this));
+				auto aMods = PvzMod::StatusEffectEngine::Instance().ComputeModifiers({PvzMod::EntityKind::Zombie, aZid});
+				if (aMods.hasTint) aTint = aMods.tintRgba;
+			}
+			if (mChilledCounter > 0) aTint = 0xFF88CCFFu;
+			if (mZombiePhase == ZombiePhase::PHASE_ZOMBIE_DYING) aTint = (aTint & 0x00FFFFFFu) | 0x90000000u;
+			float aScale = aModZ->scale > 0.1f ? aModZ->scale : 1.0f;
+			std::string_view aClip = (mZombiePhase == ZombiePhase::PHASE_ZOMBIE_DYING) ? "die" : (mIsEating ? "eat" : "walk");
+			int aFlashAlpha = mJustGotShotCounter > 0 ? std::clamp(mJustGotShotCounter * 12, 0, 220) : 0;
+			PvzMod::ModAssetCache::Instance().DrawSpriteSheetFrame(
+				g, aModZ->spriteSheet, aClip, static_cast<uint32_t>(mZombieAge),
+				aDrawPos.mImageOffsetX, aDrawPos.mImageOffsetY + aDrawPos.mBodyY,
+				aScale, aScale, mMindControlled, aTint, aFlashAlpha > 0, aFlashAlpha);
+		}
+		else
+#endif
 		if (mBodyReanimID != ReanimationID::REANIMATIONID_NULL)
 		{
 			DrawReanim(g, aDrawPos, RENDER_GROUP_NORMAL);
@@ -7137,6 +7162,25 @@ void Zombie::EatPlant(Plant* thePlant)
 
 	thePlant->mPlantHealth -= DAMAGE_PER_EAT;
 	thePlant->mRecentlyEatenCountdown = 50;
+#ifdef PVZP_MODDING
+	if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(thePlant->mSeedType)))
+	{
+		if (aModPlant->thornsDamage > 0 && (mZombieAge % 25) == 0)
+		{
+			TakeDamage(aModPlant->thornsDamage, 0U);
+		}
+		if (!aModPlant->contactStatusEffect.empty() && aModPlant->contactStatusDuration > 0 && mBoard && (mZombieAge % 20) == 0)
+		{
+			uint32_t aZid = static_cast<uint32_t>(mBoard->ZombieGetID(this));
+			PvzMod::StatusEffectEngine::Instance().Apply(
+				{PvzMod::EntityKind::Zombie, aZid},
+				aModPlant->contactStatusEffect,
+				aModPlant->contactStatusDuration,
+				1,
+				aModPlant->ownerModId);
+		}
+	}
+#endif
 	if (mApp->IsIZombieLevel() && mJustGotShotCounter < -500)
 	{
 		if (thePlant->mSeedType == SeedType::SEED_WALLNUT || thePlant->mSeedType == SeedType::SEED_TALLNUT || thePlant->mSeedType == SeedType::SEED_PUMPKINSHELL)
@@ -7474,6 +7518,11 @@ void Zombie::DieNoLoot()
 		}
 		PvzMod::StatusEffectEngine::Instance().ClearEntity({PvzMod::EntityKind::Zombie, aId});
 		PvzMod::EntityModDataStore::Instance().ClearEntity({PvzMod::EntityKind::Zombie, aId});
+		if (const auto* aModZ = PvzMod::ModRegistry::Instance().FindZombie(static_cast<int32_t>(mZombieType));
+			aModZ && !aModZ->deathSoundId.empty())
+		{
+			PvzMod::ModAssetCache::Instance().PlaySound(aModZ->deathSoundId);
+		}
 	}
 #endif
 	StopZombieSound();

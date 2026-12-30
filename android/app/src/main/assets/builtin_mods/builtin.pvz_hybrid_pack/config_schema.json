@@ -1,0 +1,28 @@
+{
+  "title": "PvZ Hybrid Paketi Ayarları",
+  "fields": [
+    {
+      "key": "enableCustomZombies",
+      "type": "bool",
+      "label": "Özel Zombiler Dalgalara Çıksın",
+      "description": "Zehirli Zombi ve Karanlık Şövalye normal bölüm dalgalarına doğal olarak karışır.",
+      "default": true
+    },
+    {
+      "key": "bonusDamagePercent",
+      "type": "int",
+      "label": "Hybrid Mermi Bonus Hasar (%)",
+      "description": "Yeni mermiler için ekstra hasar yüzdesi.",
+      "default": 0,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "welcomeBanner",
+      "type": "bool",
+      "label": "Bölüm Başında İpucu Göster",
+      "description": "Bölüm başında MODS sekmesi ve hybrid_demo komutu hakkında kısa bilgi gösterir.",
+      "default": true
+    }
+  ]
+}

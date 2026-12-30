@@ -586,8 +586,11 @@ void Board::PutZombieInWave(ZombieType theZombieType, int theWaveNumber, ZombieP
 		mZombiesInWave[theWaveNumber][theZombiePicker->mZombieCount] = ZombieType::ZOMBIE_INVALID;
 	}
 	theZombiePicker->mZombiePoints -= GetZombieDefinition(theZombieType).mZombieValue;
-	theZombiePicker->mZombieTypeCount[theZombieType]++;
-	theZombiePicker->mAllWavesZombieTypeCount[theZombieType]++;
+	if (theZombieType >= 0 && theZombieType < ZombieType::NUM_ZOMBIE_TYPES)
+	{
+		theZombiePicker->mZombieTypeCount[theZombieType]++;
+		theZombiePicker->mAllWavesZombieTypeCount[theZombieType]++;
+	}
 }
 
 void Board::PutInMissingZombies(int theWaveNumber, ZombiePicker* theZombiePicker)
@@ -2478,8 +2481,8 @@ ZombieType Board::PickGraveRisingZombieType()
 
 ZombieType Board::PickZombieType(int theZombiePoints, int theWaveIndex, ZombiePicker* theZombiePicker)
 {
-	int aPickCount = 0;
-	PvzpWeightedArray aZombieWeightArray[ZombieType::NUM_ZOMBIE_TYPES];
+	std::vector<PvzpWeightedArray> aZombieWeightArray;
+	aZombieWeightArray.reserve(ZombieType::NUM_ZOMBIE_TYPES + 16);
 	for (int aZombieType = ZombieType::ZOMBIE_NORMAL; aZombieType < ZombieType::NUM_ZOMBIE_TYPES; aZombieType++)
 	{
 		if (!mZombieAllowed[aZombieType])
@@ -2555,12 +2558,21 @@ ZombieType Board::PickZombieType(int theZombiePoints, int theWaveIndex, ZombiePi
 				aPickWeight = PvzpAnimateCurve(10, 50, aFlags, aPickWeight, aPickWeight / 4, PvzpCurves::CURVE_LINEAR);
 			}
 		}
-		aZombieWeightArray[aPickCount].mItem = aZombieType;
-		aZombieWeightArray[aPickCount].mWeight = aPickWeight;
-		aPickCount++;
+		aZombieWeightArray.push_back(PvzpWeightedArray{aZombieType, aPickWeight});
 	}
 
-	return (ZombieType)PvzpPickFromWeightedArray(aZombieWeightArray, aPickCount);
+#ifdef PVZP_MODDING
+	for (const auto* aCustomZ : PvzMod::ModRegistry::Instance().GetCustomZombies())
+	{
+		if (!aCustomZ || aCustomZ->pickWeight <= 0) continue;
+		if (mApp->IsFirstTimeAdventureMode() && mLevel < aCustomZ->startingLevel) continue;
+		if (theWaveIndex + 1 < aCustomZ->firstAllowedWave) continue;
+		if (theZombiePoints < aCustomZ->zombieValue) continue;
+		aZombieWeightArray.push_back(PvzpWeightedArray{aCustomZ->zombieType, aCustomZ->pickWeight});
+	}
+#endif
+
+	return (ZombieType)PvzpPickFromWeightedArray(aZombieWeightArray.data(), static_cast<int>(aZombieWeightArray.size()));
 }
 
 bool Board::IsZombieTypePoolOnly(ZombieType theZombieType)

@@ -26,6 +26,9 @@
 #include "../../PvzpLib/PvzpCommon.h"
 #include "widget/Widget.h"
 #include <memory>
+#ifdef PVZP_MODDING
+#include <vector>
+#endif
 using namespace Sexy;
 
 class Board;
@@ -92,6 +95,12 @@ public:
 	int                     mLastMouseY;
 	SeedChooserState        mChooseState;
 	int                     mViewLawnTime;
+#ifdef PVZP_MODDING
+	std::vector<ChosenSeed> mModChosenSeeds;
+	int                     mChooserPage = 0; // 0 = Vanilla, 1+ = Modded custom plants
+	ChosenSeed*             FindChosenSeed(SeedType theSeedType);
+	Rect                    GetModPageButtonRect() const;
+#endif
 
 public:
 	SeedChooserScreen();

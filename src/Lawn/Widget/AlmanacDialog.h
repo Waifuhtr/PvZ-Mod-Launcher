@@ -67,6 +67,10 @@ public:
 	std::unique_ptr<Plant>		mPlant;
 	std::unique_ptr<Zombie>		mZombie;
 	std::array<std::unique_ptr<Zombie>, 400>	mZombiePerfTest;
+#ifdef PVZP_MODDING
+	bool						mShowModPage = false;
+	Rect						GetModTabRect() const { return Rect(310, 20, 128, 28); }
+#endif
 
 public:
 	AlmanacDialog(LawnApp* theApp);

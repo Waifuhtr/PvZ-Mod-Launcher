@@ -47,6 +47,7 @@
 #include <format>
 #ifdef PVZP_MODDING
 #include "../Modding/EventBus.h"
+#include "../Modding/ModAssetCache.h"
 #include "../Modding/ModRegistry.h"
 #include "../Modding/StatusEffectEngine.h"
 #endif
@@ -749,6 +750,14 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
 		return false;
 
 	EndBlink();
+#ifdef PVZP_MODDING
+	if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
+		aModPlant && (aModPlant->isCustom || aModPlant->spriteSheet.Valid()))
+	{
+		mShootingCounter = 18;
+		return true;
+	}
+#endif
 	Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
 	Reanimation* aHeadReanim = mApp->ReanimationTryToGet(mHeadReanimID);
 
@@ -1011,6 +1020,13 @@ void Plant::UpdateShooter()
 
 bool Plant::MakesSun()
 {
+#ifdef PVZP_MODDING
+	if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType)))
+	{
+		if (aModPlant->producesSunAmount > 0)
+			return true;
+	}
+#endif
 	return mSeedType == SeedType::SEED_SUNFLOWER || mSeedType == SeedType::SEED_TWINSUNFLOWER || mSeedType == SeedType::SEED_SUNSHROOM;
 }
 
@@ -1067,6 +1083,25 @@ void Plant::UpdateProductionPlant()
 			mBoard->AddCoin(mX, mY, CoinType::COIN_SUN, CoinMotion::COIN_MOTION_FROM_PLANT);
 			mBoard->AddCoin(mX, mY, CoinType::COIN_SUN, CoinMotion::COIN_MOTION_FROM_PLANT);
 		}
+#ifdef PVZP_MODDING
+		else if (const auto* aModSun = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
+			aModSun && aModSun->producesSunAmount > 0)
+		{
+			int32_t aRem = aModSun->producesSunAmount;
+			while (aRem >= 50)
+			{
+				mBoard->AddCoin(mX, mY, CoinType::COIN_LARGESUN, CoinMotion::COIN_MOTION_FROM_PLANT);
+				aRem -= 50;
+			}
+			while (aRem >= 25)
+			{
+				mBoard->AddCoin(mX, mY, CoinType::COIN_SUN, CoinMotion::COIN_MOTION_FROM_PLANT);
+				aRem -= 25;
+			}
+			if (aRem > 0)
+				mBoard->AddCoin(mX, mY, CoinType::COIN_SMALLSUN, CoinMotion::COIN_MOTION_FROM_PLANT);
+		}
+#endif
 		else if (mSeedType == SeedType::SEED_MARIGOLD)
 		{
 			mBoard->AddCoin(mX, mY, (Sexy::Rand(100) < 10) ? CoinType::COIN_GOLD : CoinType::COIN_SILVER, CoinMotion::COIN_MOTION_COIN);
@@ -4040,6 +4075,19 @@ void Plant::Draw(Graphics* g)
 		{
 			mBoard->mChallenge->IZombieDrawPlant(g, this);
 		}
+#ifdef PVZP_MODDING
+		else if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
+			aModPlant && aModPlant->spriteSheet.Valid())
+		{
+			uint32_t aTicks = (IsOnBoard() ? static_cast<uint32_t>(mBoard->mMainCounter) : static_cast<uint32_t>(mApp->mAppCounter))
+				+ static_cast<uint32_t>(mRow * 17 + mPlantCol * 11);
+			std::string_view aClip = (mShootingCounter > 0) ? "shoot" : "idle";
+			int aFlashAlpha = mHighlighted ? 196 : (mEatenFlashCountdown > 0 ? std::clamp(mEatenFlashCountdown * 3, 0, 255) : 0);
+			PvzMod::ModAssetCache::Instance().DrawSpriteSheetFrame(
+				g, aModPlant->spriteSheet, aClip, aTicks, aOffsetX, aOffsetY, 1.0f, 1.0f, false, 0xFFFFFFFFu,
+				aFlashAlpha > 0, aFlashAlpha);
+		}
+#endif
 		else if (mBodyReanimID != ReanimationID::REANIMATIONID_NULL)
 		{
 			Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
@@ -4160,6 +4208,14 @@ void Plant::DrawSeedType(Graphics* g, SeedType theSeedType, SeedType theImitater
 	}
 	else
 	{
+#ifdef PVZP_MODDING
+		if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(aSeedType));
+			aModPlant && (aModPlant->isCustom || !aModPlant->packetIconPath.empty() || aModPlant->spriteSheet.Valid()))
+		{
+			if (PvzMod::ModAssetCache::Instance().DrawCustomPlantIcon(&aSeedG, *aModPlant, thePosX + aOffsetX, thePosY + aOffsetY))
+				return;
+		}
+#endif
 		const PlantDefinition& aPlantDef = GetPlantDefinition(aSeedType);
 
 		if (aSeedType == SeedType::SEED_GIANT_WALLNUT)
@@ -4520,6 +4576,32 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 		StarFruitFire();
 		return;
 	}
+
+#ifdef PVZP_MODDING
+	if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
+		aModPlant && (aModPlant->isCustom || aModPlant->projectileType >= PvzMod::kCustomProjectileBase))
+	{
+		ProjectileType aCustomProj = static_cast<ProjectileType>(std::max(0, aModPlant->projectileType));
+		if (!aModPlant->fireSoundId.empty())
+			PvzMod::ModAssetCache::Instance().PlaySound(aModPlant->fireSoundId);
+		else
+			mApp->PlayFoley(FoleyType::FOLEY_THROW);
+
+		int aOriginX = mX + 52;
+		int aOriginY = mY + 18;
+		if (mBoard->GetFlowerPotAt(mPlantCol, mRow))
+			aOriginY -= 5;
+
+		int32_t aBurst = std::clamp(aModPlant->burstCount, 1, 5);
+		for (int32_t b = 0; b < aBurst; ++b)
+		{
+			Projectile* aProj = mBoard->AddProjectile(aOriginX - b * 18, aOriginY, mRenderOrder - 1, theRow, aCustomProj);
+			if (aProj)
+				aProj->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
+		}
+		return;
+	}
+#endif
 
 	ProjectileType aProjectileType = ProjectileType::PROJECTILE_PEA;
 	switch (mSeedType)
@@ -5100,6 +5182,21 @@ int Plant::GetCost(SeedType theSeedType, SeedType theImitaterType)
 
 std::string Plant::GetNameString(SeedType theSeedType, SeedType theImitaterType)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theSeedType) >= PvzMod::kCustomSeedBase)
+	{
+		if (const auto* aRec = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedType)))
+		{
+			if (!aRec->displayName.empty())
+			{
+				if (aRec->displayName.front() == '[')
+					return std::string(PvzpStringTranslate(aRec->displayName));
+				return aRec->displayName;
+			}
+			return aRec->namespacedId;
+		}
+	}
+#endif
 	const PlantDefinition& aPlantDef = GetPlantDefinition(theSeedType);
 	std::string aName = std::format("[{}]", aPlantDef.mPlantName);
 	std::string aTranslatedName(PvzpStringTranslate(aName));
@@ -5117,6 +5214,21 @@ std::string Plant::GetNameString(SeedType theSeedType, SeedType theImitaterType)
 
 std::string Plant::GetToolTip(SeedType theSeedType)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theSeedType) >= PvzMod::kCustomSeedBase)
+	{
+		if (const auto* aRec = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedType)))
+		{
+			if (!aRec->description.empty())
+			{
+				if (aRec->description.front() == '[')
+					return std::string(PvzpStringTranslate(aRec->description));
+				return aRec->description;
+			}
+			return aRec->displayName;
+		}
+	}
+#endif
 	const PlantDefinition& aPlantDef = GetPlantDefinition(theSeedType);
 	std::string aToolTip = std::format("[{}_TOOLTIP]", aPlantDef.mPlantName);
 	return std::string(PvzpStringTranslate(aToolTip));
@@ -5143,6 +5255,13 @@ int Plant::GetRefreshTime(SeedType theSeedType, SeedType theImitaterType)
 
 bool Plant::IsNocturnal(SeedType theSeedtype)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theSeedtype) >= PvzMod::kCustomSeedBase)
+	{
+		if (const auto* aRec = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedtype)))
+			return aRec->isNocturnal;
+	}
+#endif
 	return
 		theSeedtype == SeedType::SEED_PUFFSHROOM ||
 		theSeedtype == SeedType::SEED_SEASHROOM ||
@@ -5158,6 +5277,13 @@ bool Plant::IsNocturnal(SeedType theSeedtype)
 
 bool Plant::IsFungus(SeedType theSeedtype)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theSeedtype) >= PvzMod::kCustomSeedBase)
+	{
+		if (const auto* aRec = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedtype)))
+			return aRec->isFungus;
+	}
+#endif
 	return
 		theSeedtype == SeedType::SEED_PUFFSHROOM ||
 		theSeedtype == SeedType::SEED_SUNSHROOM ||
@@ -5173,6 +5299,13 @@ bool Plant::IsFungus(SeedType theSeedtype)
 
 bool Plant::IsAquatic(SeedType theSeedType)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theSeedType) >= PvzMod::kCustomSeedBase)
+	{
+		if (const auto* aRec = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedType)))
+			return aRec->isAquatic;
+	}
+#endif
 	return
 		theSeedType == SeedType::SEED_LILYPAD ||
 		theSeedType == SeedType::SEED_TANGLEKELP ||
@@ -5182,11 +5315,25 @@ bool Plant::IsAquatic(SeedType theSeedType)
 
 bool Plant::IsFlying(SeedType theSeedtype)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theSeedtype) >= PvzMod::kCustomSeedBase)
+	{
+		if (const auto* aRec = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedtype)))
+			return aRec->isFlying;
+	}
+#endif
 	return theSeedtype == SeedType::SEED_INSTANT_COFFEE;
 }
 
 bool Plant::IsUpgrade(SeedType theSeedtype)
 {
+#ifdef PVZP_MODDING
+	if (static_cast<int32_t>(theSeedtype) >= PvzMod::kCustomSeedBase)
+	{
+		if (const auto* aRec = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedtype)))
+			return aRec->isUpgrade;
+	}
+#endif
 	return
 		theSeedtype == SeedType::SEED_GATLINGPEA ||
 		theSeedtype == SeedType::SEED_WINTERMELON ||

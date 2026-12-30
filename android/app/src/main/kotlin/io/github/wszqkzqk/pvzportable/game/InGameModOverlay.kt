@@ -126,6 +126,7 @@ class InGameModOverlay(context: Context) : FrameLayout(context) {
         }
         val chipsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val quickCmds = listOf(
+            "🧬 Hybrid Demo" to "hybrid_demo",
             "☀ +1000 Güneş" to "sun 1000",
             "⚡ 1x" to "speed 1",
             "⚡ 2x" to "speed 2",

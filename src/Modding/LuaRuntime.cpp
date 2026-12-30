@@ -469,9 +469,22 @@ void LuaRuntime::BindRegistryApi(const BindCtx& c)
 		rec.maxHealth = def.get_or("health", int32_t{300});
 		rec.launchRate = def.get_or("launchRate", int32_t{150});
 		rec.subClass = def.get_or("subClass", int32_t{1});
+		rec.burstCount = def.get_or("burstCount", int32_t{1});
+		rec.producesSunAmount = def.get_or("producesSun", int32_t{0});
+		rec.thornsDamage = def.get_or("thornsDamage", int32_t{0});
+		rec.contactStatusEffect = def.get_or("contactStatus", std::string{});
+		rec.contactStatusDuration = def.get_or("contactStatusDuration", int32_t{0});
+		rec.fireSoundId = def.get_or("fireSound", std::string{});
 		rec.isNocturnal = def.get_or("isNocturnal", false);
 		rec.isAquatic = def.get_or("isAquatic", false);
 		rec.packetIconPath = def.get_or("packetIcon", std::string{});
+		std::string projName = def.get_or("projectile", std::string{});
+		if (!projName.empty())
+		{
+			int32_t pid = ModRegistry::Instance().ResolveProjectileId(projName);
+			if (pid < 0) pid = ModRegistry::Instance().ResolveProjectileId(ModRegistry::MakeNamespacedId(modId, projName));
+			if (pid >= 0) rec.projectileType = pid;
+		}
 		if (def["spriteSheet"].is<sol::table>())
 		{
 			sol::table ss = def["spriteSheet"];
@@ -506,6 +519,30 @@ void LuaRuntime::BindRegistryApi(const BindCtx& c)
 		if (r.baseSeed < 0 || r.catalystSeed < 0 || r.resultSeed < 0) return false;
 		reg.RegisterFusion(std::move(r));
 		return true;
+	};
+	regTbl["registerProjectile"] = [modId](sol::table def) -> int32_t {
+		ProjectileStatsRecord rec;
+		rec.namespacedId = def.get_or("id", std::string("custom_proj"));
+		rec.damage = def.get_or("damage", int32_t{20});
+		rec.speed = def.get_or("speed", 3.33f);
+		rec.pierceCount = def.get_or("pierceCount", int32_t{0});
+		rec.splashRadius = def.get_or("splashRadius", int32_t{0});
+		rec.splashDamage = def.get_or("splashDamage", int32_t{0});
+		rec.statusEffectId = def.get_or("statusEffect", std::string{});
+		rec.statusDurationTicks = def.get_or("statusDuration", int32_t{0});
+		rec.tintRgba = def.get_or("tint", uint32_t{0xFFFFFFFFu});
+		rec.rotationSpeed = def.get_or("rotationSpeed", 0.0f);
+		rec.scale = def.get_or("scale", 1.0f);
+		rec.hitSoundId = def.get_or("hitSound", std::string{});
+		rec.imagePath = def.get_or("image", std::string{});
+		return ModRegistry::Instance().RegisterCustomProjectile(modId, std::move(rec));
+	};
+	regTbl["registerAudio"] = [modId](const std::string& localId, const std::string& vfsPath) {
+		CustomAudioDef a;
+		a.namespacedId = localId;
+		a.ownerModId = modId;
+		a.virtualPath = vfsPath;
+		ModRegistry::Instance().RegisterAudio(std::move(a));
 	};
 	regTbl["resolveSeed"] = [](const std::string& name) { return ModRegistry::Instance().ResolveSeedId(name); };
 	regTbl["resolveZombie"] = [](const std::string& name) { return ModRegistry::Instance().ResolveZombieId(name); };
@@ -662,6 +699,9 @@ void LuaRuntime::BindDrawAudioApi(const BindCtx& c)
 	};
 	drawTbl["healthBar"] = [](int32_t x, int32_t y, int32_t w, int32_t h, float ratio, uint32_t fg, uint32_t bg) {
 		if (gGameBridge) gGameBridge->DrawHealthBar(x, y, w, h, ratio, fg, bg);
+	};
+	drawTbl["image"] = [](const std::string& vfsPath, int32_t x, int32_t y, sol::optional<int32_t> w, sol::optional<int32_t> h) {
+		if (gGameBridge) gGameBridge->DrawVfsImage(vfsPath, x, y, w.value_or(0), h.value_or(0), 0, 0);
 	};
 	(*c.api)["draw"] = drawTbl;
 

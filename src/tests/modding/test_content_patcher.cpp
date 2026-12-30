@@ -22,11 +22,42 @@ TEST(ContentPatcherTest, ConditionalStagePatchAndI18nWork)
 		"Changes": [
 			{
 				"Action": "EditData",
+				"Target": "Data/Audio",
+				"Entries": {
+					"laser_zap": { "file": "sounds/laser.wav" }
+				}
+			},
+			{
+				"Action": "EditData",
+				"Target": "Data/Projectiles",
+				"Entries": {
+					"laser_beam": {
+						"damage": 35,
+						"speed": 9.5,
+						"pierceCount": 3,
+						"splashRadius": 0,
+						"statusEffect": "armor_break",
+						"statusDuration": 180,
+						"hitSound": "author.cp:laser_zap",
+						"image": "images/laser_beam.png"
+					}
+				}
+			},
+			{
+				"Action": "EditData",
 				"Target": "Data/Plants",
 				"When": { "Stage": "Night", "Config.hardMode": true },
 				"Entries": {
 					"peashooter": { "cost": 150 },
-					"shadow_pea": { "name": "Shadow Pea", "cost": 175, "health": 400 }
+					"shadow_pea": {
+						"name": "Shadow Pea",
+						"cost": 175,
+						"health": 400,
+						"burstCount": 2,
+						"thornsDamage": 15,
+						"projectile": "author.cp:laser_beam",
+						"fireSound": "author.cp:laser_zap"
+					}
 				}
 			},
 			{
@@ -73,6 +104,16 @@ TEST(ContentPatcherTest, ConditionalStagePatchAndI18nWork)
 	EXPECT_EQ(ModRegistry::Instance().FindPlant(0)->cost, 150);
 	int32_t shadowId = ModRegistry::Instance().ResolveSeedId("author.cp:shadow_pea");
 	EXPECT_GE(shadowId, kCustomSeedBase);
+	const auto* shadowRec = ModRegistry::Instance().FindPlant(shadowId);
+	ASSERT_NE(shadowRec, nullptr);
+	EXPECT_EQ(shadowRec->burstCount, 2);
+	EXPECT_EQ(shadowRec->thornsDamage, 15);
+	EXPECT_GE(shadowRec->projectileType, kCustomProjectileBase);
+	const auto* beamRec = ModRegistry::Instance().FindProjectile(shadowRec->projectileType);
+	ASSERT_NE(beamRec, nullptr);
+	EXPECT_EQ(beamRec->pierceCount, 3);
+	EXPECT_FLOAT_EQ(beamRec->speed, 9.5f);
+	ASSERT_NE(ModRegistry::Instance().FindAudio("author.cp:laser_zap"), nullptr);
 	ASSERT_NE(ModRegistry::Instance().FindFusion(0, 22), nullptr);
 	EXPECT_EQ(ModRegistry::Instance().FindFusion(0, 22)->resultSeed, shadowId);
 
