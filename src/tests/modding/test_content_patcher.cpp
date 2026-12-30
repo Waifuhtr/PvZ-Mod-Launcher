@@ -168,7 +168,7 @@ TEST(ContentPatcherTest, BundledHybridPackLoadsAllEntitiesPngsAudioAndLua)
 		EXPECT_GE(p->seedType, kCustomSeedBase);
 		ASSERT_TRUE(p->spriteSheet.Valid()) << p->namespacedId;
 		auto bytes = ModVfs::Instance().OpenBytes(p->spriteSheet.imagePath);
-		ASSERT_TRUE(bytes.has_value()) << "Missing VFS PNG: " << p->spriteSheet.imagePath;
+		ASSERT_NE(bytes, nullptr) << "Missing VFS PNG: " << p->spriteSheet.imagePath;
 		RgbaImage decoded;
 		ASSERT_TRUE(ImagePatcher::DecodePng(bytes->data(), bytes->size(), decoded));
 		EXPECT_GE(decoded.width, p->spriteSheet.frameWidth);
@@ -181,7 +181,7 @@ TEST(ContentPatcherTest, BundledHybridPackLoadsAllEntitiesPngsAudioAndLua)
 		EXPECT_GE(z->zombieType, kCustomZombieBase);
 		ASSERT_TRUE(z->spriteSheet.Valid()) << z->namespacedId;
 		auto bytes = ModVfs::Instance().OpenBytes(z->spriteSheet.imagePath);
-		ASSERT_TRUE(bytes.has_value()) << "Missing VFS PNG: " << z->spriteSheet.imagePath;
+		ASSERT_NE(bytes, nullptr) << "Missing VFS PNG: " << z->spriteSheet.imagePath;
 		RgbaImage decoded;
 		ASSERT_TRUE(ImagePatcher::DecodePng(bytes->data(), bytes->size(), decoded));
 		EXPECT_GE(decoded.width, z->spriteSheet.frameWidth);
@@ -196,7 +196,7 @@ TEST(ContentPatcherTest, BundledHybridPackLoadsAllEntitiesPngsAudioAndLua)
 		const auto* pr = ModRegistry::Instance().FindProjectile(id);
 		ASSERT_NE(pr, nullptr);
 		auto bytes = ModVfs::Instance().OpenBytes(pr->imagePath);
-		ASSERT_TRUE(bytes.has_value()) << "Missing projectile PNG: " << pr->imagePath;
+		ASSERT_NE(bytes, nullptr) << "Missing projectile PNG: " << pr->imagePath;
 		RgbaImage decoded;
 		ASSERT_TRUE(ImagePatcher::DecodePng(bytes->data(), bytes->size(), decoded));
 		EXPECT_GT(decoded.width, 0);
@@ -208,7 +208,7 @@ TEST(ContentPatcherTest, BundledHybridPackLoadsAllEntitiesPngsAudioAndLua)
 		const auto* au = ModRegistry::Instance().FindAudio(aid);
 		ASSERT_NE(au, nullptr) << aid;
 		auto bytes = ModVfs::Instance().OpenBytes(au->virtualPath);
-		ASSERT_TRUE(bytes.has_value()) << "Missing WAV: " << au->virtualPath;
+		ASSERT_NE(bytes, nullptr) << "Missing WAV: " << au->virtualPath;
 		ASSERT_GE(bytes->size(), 44u);
 		EXPECT_EQ((*bytes)[0], 'R');
 		EXPECT_EQ((*bytes)[1], 'I');
