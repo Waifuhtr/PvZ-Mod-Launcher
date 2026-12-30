@@ -15,4 +15,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "PvZ-Portable"
 include ':modcore'
-include ':app'
+if (!settings.hasProperty('modcoreOnly')) {
+    include ':app'
+}
