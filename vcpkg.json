@@ -3,8 +3,19 @@
     "libjpeg-turbo",
     "libopenmpt",
     "libpng",
+    "lua",
+    "nlohmann-json",
     "sdl3",
     "sdl3-mixer",
+    "sol2",
     "zlib"
-  ]
+  ],
+  "features": {
+    "tests": {
+      "description": "Build headless modding unit tests",
+      "dependencies": [
+        "gtest"
+      ]
+    }
+  }
 }

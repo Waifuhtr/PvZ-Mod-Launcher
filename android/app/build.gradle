@@ -1,7 +1,9 @@
 import groovy.json.JsonSlurper
 
 plugins {
-    id 'com.android.application'
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // Avoid duplicate Kotlin stdlib classes (Kotlin 1.8+).
@@ -19,11 +21,11 @@ def sdlJavaDir = layout.buildDirectory.dir('sdl3-src/android-project/app/src/mai
 def sdlVersionFile = new File(sdlJavaDir, '.pvz-version')
 
 tasks.register('downloadSdl3Java') {
-    def config = new JsonSlurper().parseText(file("${rootDir}/../vcpkg-configuration.json").text)
-    def version = { ->
+    doLast {
         if (!vcpkgRoot) {
             throw new GradleException('Set VCPKG_ROOT before building Android.')
         }
+        def config = new JsonSlurper().parseText(file("${rootDir}/../vcpkg-configuration.json").text)
         def output = providers.exec {
             commandLine 'git', '-C', vcpkgRoot, 'show', "${config['default-registry'].baseline}:ports/sdl3/vcpkg.json"
         }.standardOutput.asText.get()
@@ -31,11 +33,10 @@ tasks.register('downloadSdl3Java') {
         if (!versionLine) {
             throw new GradleException('Could not determine SDL3 version from the vcpkg baseline.')
         }
-        return versionLine.split(':')[1].trim().replaceAll('[",]', '')
-    }()
-    inputs.property('sdlVersion', version)
-    onlyIf { !sdlJavaDir.exists() || !sdlVersionFile.exists() || sdlVersionFile.text.trim() != version }
-    doFirst {
+        def version = versionLine.split(':')[1].trim().replaceAll('[",]', '')
+        if (sdlJavaDir.exists() && sdlVersionFile.exists() && sdlVersionFile.text.trim() == version) {
+            return
+        }
         delete sdlJavaDir
         def archive = new File(temporaryDir, "SDL3-${version}.tar.gz")
         ant.get(src: "https://github.com/libsdl-org/SDL/releases/download/release-${version}/SDL3-${version}.tar.gz", dest: archive)
@@ -57,13 +58,12 @@ afterEvaluate {
 // Version from git, mirroring archlinux/PKGBUILD's pkgver(); fall back to 0.1/1 without git or tags.
 def gitVersionName = {
     try {
-        // providers.exec: plain exec is rejected at configuration time by Gradle 9's configuration cache.
         def text = providers.exec {
             commandLine 'git', 'describe', '--tags', '--abbrev=12'
         }.standardOutput.asText.get().trim()
         return text.replaceFirst(/^v/, '').replace('-', '.')
     } catch (Exception ignored) {
-        return '0.1'
+        return '1.0.0-mod'
     }
 }()
 
@@ -72,7 +72,7 @@ def gitVersionCode = {
         def text = providers.exec {
             commandLine 'git', 'rev-list', '--count', 'HEAD'
         }.standardOutput.asText.get().trim()
-        return text.toInteger()
+        return Math.max(1, text.toInteger())
     } catch (Exception ignored) {
         return 1
     }
@@ -99,7 +99,10 @@ android {
         if (!prebuilt) {
             externalNativeBuild {
                 cmake {
-                    def args = ["-DCMAKE_BUILD_TYPE=Release"]
+                    def args = [
+                        "-DCMAKE_BUILD_TYPE=Release",
+                        "-DPVZ_MODDING=ON"
+                    ]
                     if (vcpkgRoot) {
                         args.add("-DCMAKE_TOOLCHAIN_FILE=${vcpkgRoot}/scripts/buildsystems/vcpkg.cmake")
                         args.add("-DVCPKG_OVERLAY_TRIPLETS=${rootDir}/../cmake/triplets")
@@ -119,9 +122,13 @@ android {
         }
     }
 
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
     signingConfigs {
         release {
-            // Keystore is injected via env vars by CI; absent (e.g. local builds) falls back to debug signing.
             def storeFilePath = System.getenv('PVZP_KEYSTORE_FILE')
             if (storeFilePath) {
                 storeFile file(storeFilePath)
@@ -152,6 +159,7 @@ android {
         main {
             java.srcDirs = [
                 'src/main/java',
+                'src/main/kotlin',
                 sdlJavaDir
             ]
         }
@@ -159,6 +167,7 @@ android {
 
     buildFeatures {
         prefab true
+        compose true
     }
 
     lint {
@@ -167,7 +176,19 @@ android {
 }
 
 dependencies {
-    implementation 'androidx.appcompat:appcompat:1.8.0'
-    implementation 'androidx.activity:activity:1.13.0'
-    implementation 'androidx.documentfile:documentfile:1.1.0'
+    implementation project(':modcore')
+    implementation libs.androidx.appcompat
+    implementation libs.androidx.activity
+    implementation libs.androidx.activity.compose
+    implementation libs.androidx.documentfile
+
+    implementation platform(libs.androidx.compose.bom)
+    implementation libs.androidx.compose.ui
+    implementation libs.androidx.compose.ui.tooling.preview
+    implementation libs.androidx.compose.material3
+    implementation libs.androidx.compose.material.icons
+    implementation libs.androidx.navigation.compose
+
+    implementation libs.kotlinx.serialization.json
+    implementation libs.kotlinx.coroutines.android
 }

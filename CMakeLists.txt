@@ -35,6 +35,25 @@ if(MSVC)
 	endif()
 endif()
 
+option(PVZ_MODDING "Enable PvZ-SMAPI (LawnAPI) modding engine" ON)
+option(PVZ_MODDING_TESTS "Build headless C++ modding unit tests" OFF)
+option(PVZ_MODDING_TESTS_ONLY "Build only headless C++ modding unit tests (skip SDL/OpenMPT game binary)" OFF)
+
+if(PVZ_MODDING)
+	find_package(Lua REQUIRED)
+	find_package(sol2 CONFIG REQUIRED)
+	find_package(nlohmann_json CONFIG REQUIRED)
+endif()
+
+if(PVZ_MODDING_TESTS_ONLY)
+	find_package(Threads REQUIRED)
+	find_package(ZLIB REQUIRED)
+	find_package(PNG REQUIRED)
+	enable_testing()
+	add_subdirectory(src/tests/modding)
+	return()
+endif()
+
 file(GLOB SOURCES CONFIGURE_DEPENDS
 	src/*.cpp
 	src/SexyAppFramework/*.cpp
@@ -49,6 +68,14 @@ file(GLOB SOURCES CONFIGURE_DEPENDS
 	src/Lawn/Widget/*.cpp
 	src/Lawn/System/*.cpp
 )
+
+if(PVZ_MODDING)
+	file(GLOB MODDING_SOURCES CONFIGURE_DEPENDS src/Modding/*.cpp)
+	if(NOT ANDROID)
+		list(FILTER MODDING_SOURCES EXCLUDE REGEX "AndroidModBridge\\.cpp$")
+	endif()
+	list(APPEND SOURCES ${MODDING_SOURCES})
+endif()
 
 option(LOW_MEMORY "Enable low memory mode" OFF)
 if(VCPKG_TOOLCHAIN)
@@ -163,10 +190,12 @@ target_include_directories(pvz-portable PRIVATE
 	${PROJECT_BINARY_DIR}
 	${PROJECT_SOURCE_DIR}/src
 	${PROJECT_SOURCE_DIR}/src/SexyAppFramework
+	$<$<BOOL:${PVZ_MODDING}>:${LUA_INCLUDE_DIR}>
 )
 target_compile_definitions(pvz-portable PRIVATE
 	$<$<BOOL:${PVZ_DEBUG}>:PVZP_DEBUG>
 	$<$<BOOL:${DO_FIX_BUGS}>:PVZP_DO_FIX_BUGS>
+	$<$<BOOL:${PVZ_MODDING}>:PVZP_MODDING>
 )
 target_compile_features(pvz-portable PRIVATE cxx_std_20)
 set_target_properties(pvz-portable PROPERTIES CXX_EXTENSIONS OFF)
@@ -180,6 +209,19 @@ target_link_libraries(pvz-portable PRIVATE
 	${PVZP_SDL3_MIXER_TARGET}
 	${OPENMPT_LIB}
 )
+
+if(PVZ_MODDING)
+	target_link_libraries(pvz-portable PRIVATE
+		${LUA_LIBRARIES}
+		sol2::sol2
+		nlohmann_json::nlohmann_json
+	)
+endif()
+
+if(PVZ_MODDING AND PVZ_MODDING_TESTS)
+	enable_testing()
+	add_subdirectory(src/tests/modding)
+endif()
 
 if(EMSCRIPTEN)
 	set(PVZP_WEB_STATIC_FILES
