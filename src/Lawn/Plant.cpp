@@ -162,13 +162,6 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 	mPottedPlantIndex = -1;
 	mLaunchRate = aPlantDef.mLaunchRate;
 	mSubclass = aPlantDef.mSubClass;
-#ifdef PVZP_MODDING
-	if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedType)))
-	{
-		if (aModPlant->maxHealth > 0)
-			mPlantHealth = aModPlant->maxHealth;
-	}
-#endif
 	mRenderOrder = CalcRenderOrder();
 
 	Reanimation* aBodyReanim = nullptr;
@@ -502,6 +495,13 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 	{
 		mPlantHealth *= 2;
 	}
+#ifdef PVZP_MODDING
+	if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedType)))
+	{
+		if (aModPlant->maxHealth > 0)
+			mPlantHealth = aModPlant->maxHealth;
+	}
+#endif
 	mPlantMaxHealth = mPlantHealth;
 
 	if (mSeedType != SeedType::SEED_FLOWERPOT && IsOnBoard())

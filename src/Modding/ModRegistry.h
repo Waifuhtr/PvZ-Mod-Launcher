@@ -50,7 +50,7 @@ struct PlantStatsRecord
 	std::string flavorText;
 	int32_t cost = 100;
 	int32_t refreshTime = 750;
-	int32_t maxHealth = 300;
+	int32_t maxHealth = 0; // 0 = preserve vanilla per-plant health (300/4000/8000 etc.)
 	int32_t launchRate = 150;
 	int32_t subClass = 0; // 0 = normal, 1 = shooter
 	int32_t reanimationType = -1;
@@ -74,7 +74,7 @@ struct ZombieStatsRecord
 	std::string namespacedId;
 	std::string displayName;
 	std::string description;
-	int32_t bodyHealth = 270;
+	int32_t bodyHealth = 0; // 0 = preserve vanilla per-zombie health
 	int32_t helmHealth = 0;
 	int32_t shieldHealth = 0;
 	float speedMultiplier = 1.0f;

@@ -260,14 +260,6 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 	}
 	PickRandomSpeed();
 	mBodyHealth = 270;
-#ifdef PVZP_MODDING
-	if (const auto* aModZ = PvzMod::ModRegistry::Instance().FindZombie(static_cast<int32_t>(mZombieType)))
-	{
-		if (aModZ->bodyHealth > 0) mBodyHealth = aModZ->bodyHealth;
-		if (aModZ->speedMultiplier > 0.0f && aModZ->speedMultiplier != 1.0f)
-			mVelX *= aModZ->speedMultiplier;
-	}
-#endif
 
 	const ZombieDefinition& aZombieDef = GetZombieDefinition(mZombieType);
 	RenderLayer aRenderLayer = RenderLayer::RENDER_LAYER_ZOMBIE;
@@ -916,6 +908,17 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
 	{
 		ReanimShowPrefix("anim_tongue", RENDER_GROUP_NORMAL);
 	}
+
+#ifdef PVZP_MODDING
+	if (const auto* aModZ = PvzMod::ModRegistry::Instance().FindZombie(static_cast<int32_t>(mZombieType)))
+	{
+		if (aModZ->bodyHealth > 0) mBodyHealth = aModZ->bodyHealth;
+		if (aModZ->helmHealth > 0) mHelmHealth = aModZ->helmHealth;
+		if (aModZ->shieldHealth > 0) mShieldHealth = aModZ->shieldHealth;
+		if (aModZ->speedMultiplier > 0.0f && aModZ->speedMultiplier != 1.0f)
+			mVelX *= aModZ->speedMultiplier;
+	}
+#endif
 
 	mBodyMaxHealth = mBodyHealth;
 	mHelmMaxHealth = mHelmHealth;
