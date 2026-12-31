@@ -325,4 +325,53 @@ class ModCoreTest {
             tmp.deleteRecursively()
         }
     }
+
+    @Test
+    fun baseAssetToolsParsesCompiledReanimPngHeaderAndPlantScopes() {
+        // 1. Build a synthetic PopCap compiled .reanim.compiled blob (0xDEADFED4 + uncompressed len + zlib stream)
+        val rawPayload = (
+            "dummy\u0000anim_idle\u0000anim_shooting\u0000" +
+                "IMAGE_REANIM_PEASHOOTER_HEAD\u0000IMAGE_REANIM_PEASHOOTER_BLINK1\u0000IMAGE_PROJECTILEPEA\u0000"
+            ).toByteArray(Charsets.ISO_8859_1)
+        val deflater = java.util.zip.Deflater()
+        deflater.setInput(rawPayload)
+        deflater.finish()
+        val compOut = ByteArrayOutputStream()
+        val buf = ByteArray(1024)
+        while (!deflater.finished()) {
+            val n = deflater.deflate(buf)
+            if (n > 0) compOut.write(buf, 0, n)
+        }
+        deflater.end()
+
+        val blob = ByteArrayOutputStream()
+        val hdr = java.nio.ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .putInt(0xDEADFED4.toInt())
+            .putInt(rawPayload.size)
+            .array()
+        blob.write(hdr)
+        blob.write(compOut.toByteArray())
+
+        val parsed = BaseAssetTools.parseReanimBytes(blob.toByteArray())
+        assertTrue("reanim/peashooter_head" in parsed.imageBases)
+        assertTrue("reanim/peashooter_blink1" in parsed.imageBases)
+        assertTrue("images/projectilepea" in parsed.imageBases)
+        assertEquals(listOf("anim_idle", "anim_shooting"), parsed.animTracks)
+
+        // 2. Verify PNG IHDR dimension reader (320 x 160)
+        val pngHdr = ByteArray(24)
+        pngHdr[0] = 0x89.toByte(); pngHdr[1] = 0x50; pngHdr[2] = 0x4E; pngHdr[3] = 0x47
+        pngHdr[4] = 0x0D; pngHdr[5] = 0x0A; pngHdr[6] = 0x1A; pngHdr[7] = 0x0A
+        java.nio.ByteBuffer.wrap(pngHdr, 16, 8).order(java.nio.ByteOrder.BIG_ENDIAN).putInt(320).putInt(160)
+        assertEquals(320 to 160, BaseAssetTools.readPngDimensions(pngHdr))
+
+        // 3. Verify PLANTS_ONLY vs PLANTS_AND_ZOMBIES path filters
+        assertTrue(BaseAssetTools.isEditableUiAssetPath("reanim/PeaShooter_Head.png", UiAssetExportScope.PLANTS_ONLY))
+        assertTrue(BaseAssetTools.isEditableUiAssetPath("reanim/Caltrop_spike1.png", UiAssetExportScope.PLANTS_ONLY))
+        assertTrue(BaseAssetTools.isEditableUiAssetPath("images/ProjectilePea.png", UiAssetExportScope.PLANTS_ONLY))
+        assertFalse(BaseAssetTools.isEditableUiAssetPath("reanim/Zombie_head.png", UiAssetExportScope.PLANTS_ONLY))
+        assertFalse(BaseAssetTools.isEditableUiAssetPath("reanim/SelectorScreen_Adventure_button.png", UiAssetExportScope.PLANTS_ONLY))
+        assertTrue(BaseAssetTools.isEditableUiAssetPath("reanim/Zombie_head.png", UiAssetExportScope.PLANTS_AND_ZOMBIES))
+        assertTrue(BaseAssetTools.PLANT_CATALOG.size >= 49)
+    }
 }

@@ -198,14 +198,21 @@ class LauncherController(private val context: Context) {
     }
 
     suspend fun exportEditableUiAssetsTemplate(destUri: Uri, scope: UiAssetExportScope) =
-        runBusy("main.pak'tan düzenlenebilir UI görselleri şeffaf PNG'ye çevriliyor...") {
+        runBusy(
+            when (scope) {
+                UiAssetExportScope.PLANTS_ONLY -> "main.pak'tan bitki sprite parçaları ve AI şablonları dışa aktarılıyor..."
+                UiAssetExportScope.PLANTS_AND_ZOMBIES -> "main.pak'tan bitki + zombi sprite parçaları dışa aktarılıyor..."
+                else -> "main.pak'tan düzenlenebilir UI görselleri şeffaf PNG'ye çevriliyor..."
+            }
+        ) {
             val res = context.contentResolver.openOutputStream(destUri)?.use { os ->
-                UiAssetsExporter.exportEditableUiAssetsModTemplate(storage.baseDir, os, scope)
+                UiAssetsExporter.exportEditableUiAssetsModTemplate(context, storage.baseDir, os, scope)
             } ?: Result.failure(IllegalStateException("Çıktı dosyası oluşturulamadı"))
             res.onSuccess { report ->
-                snackbarMessage = "${report.exportedPngCount} şeffaf PNG (${report.mergedAlphaCount} alpha birleştirildi) dışa aktarıldı! Düzenleyip Modlar -> .pvzmod/.zip ile kurabilirsin."
+                val plantNote = if (report.mappedPlantCount > 0) " (${report.mappedPlantCount} bitki haritalandı + AI rehberi eklendi)" else ""
+                snackbarMessage = "${report.exportedPngCount} şeffaf PNG (${report.mergedAlphaCount} alpha birleştirildi)$plantNote dışa aktarıldı!"
             }.onFailure { err ->
-                snackbarMessage = "UI görselleri dışa aktarılamadı: ${err.message}"
+                snackbarMessage = "Görseller dışa aktarılamadı: ${err.message}"
             }
         }
 

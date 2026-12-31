@@ -34,6 +34,8 @@ struct SpriteSheetSpec
 	std::string imagePath;
 	int frameWidth = 80;
 	int frameHeight = 80;
+	int drawWidth = 0;  // 0 = use frameWidth; set e.g. 80 to cleanly scale HD (256x256/512x512) AI spritesheets
+	int drawHeight = 0; // 0 = use frameHeight
 	int offsetX = 0;
 	int offsetY = 0;
 	std::unordered_map<std::string, SpriteAnimClip> clips;

@@ -129,6 +129,8 @@ private fun LauncherRootScreen(
         val suggestedName = when (exportScope) {
             UiAssetExportScope.MAIN_MENU_AND_BANNERS -> "pvz-turkce-menu-gorselleri.pvzmod.zip"
             UiAssetExportScope.ALL_UI_AND_NOTES -> "pvz-tum-ui-gorselleri.pvzmod.zip"
+            UiAssetExportScope.PLANTS_ONLY -> "pvz-bitkiler-ve-ai-sprite-paketi.pvzmod.zip"
+            UiAssetExportScope.PLANTS_AND_ZOMBIES -> "pvz-bitkiler-ve-zombiler-sprite-paketi.pvzmod.zip"
         }
         uiAssetsExportPicker.launch(suggestedName)
     }

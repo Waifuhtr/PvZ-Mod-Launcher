@@ -5,6 +5,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -13,6 +14,7 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.CRC32
+import java.util.zip.Inflater
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
@@ -32,8 +34,23 @@ data class PakEntryInfo(
 
 enum class UiAssetExportScope {
     MAIN_MENU_AND_BANNERS,
-    ALL_UI_AND_NOTES
+    ALL_UI_AND_NOTES,
+    PLANTS_ONLY,
+    PLANTS_AND_ZOMBIES
 }
+
+data class PlantAssetCatalogEntry(
+    val plantKey: String,
+    val turkishName: String,
+    val englishName: String,
+    val reanimPath: String,
+    val filePrefixes: List<String>
+)
+
+data class ReanimParsedInfo(
+    val imageBases: Set<String>,
+    val animTracks: List<String>
+)
 
 object BaseAssetTools {
     fun hasValidBaseAssets(baseDir: File): Boolean {
@@ -329,8 +346,162 @@ object BaseAssetTools {
     }
 
     /**
-     * Returns true if a PAK path is an editable UI/menu/banner graphic (or its sibling alpha mask)
-     * suitable for the user's custom Turkish/localized graphic mod template.
+     * Complete catalog of all 49 Almanac plants (+ Zen Garden Sprout and plant Sun/Fire effects)
+     * with their exact PopCap .reanim paths from Reanimator.cpp and filename prefixes.
+     */
+    val PLANT_CATALOG: List<PlantAssetCatalogEntry> = listOf(
+        PlantAssetCatalogEntry("peashooter", "Bezelye Atar", "Peashooter", "reanim/peashootersingle.reanim", listOf("peashooter")),
+        PlantAssetCatalogEntry("sunflower", "Ayçiçeği", "Sunflower", "reanim/sunflower.reanim", listOf("sunflower")),
+        PlantAssetCatalogEntry("cherry_bomb", "Kiraz Bombası", "Cherry Bomb", "reanim/cherrybomb.reanim", listOf("cherrybomb")),
+        PlantAssetCatalogEntry("wall_nut", "Ceviz Duvar", "Wall-nut", "reanim/wallnut.reanim", listOf("wallnut")),
+        PlantAssetCatalogEntry("potato_mine", "Patates Mayını", "Potato Mine", "reanim/potatomine.reanim", listOf("potatomine")),
+        PlantAssetCatalogEntry("snow_pea", "Kar Bezelyesi", "Snow Pea", "reanim/snowpea.reanim", listOf("snowpea")),
+        PlantAssetCatalogEntry("chomper", "Oburluk Çiçeği", "Chomper", "reanim/chomper.reanim", listOf("chomper")),
+        PlantAssetCatalogEntry("repeater", "Çift Atar", "Repeater", "reanim/peashooter.reanim", listOf("peashooter", "repeater")),
+        PlantAssetCatalogEntry("puff_shroom", "Puf Mantarı", "Puff-shroom", "reanim/puffshroom.reanim", listOf("puffshroom")),
+        PlantAssetCatalogEntry("sun_shroom", "Güneş Mantarı", "Sun-shroom", "reanim/sunshroom.reanim", listOf("sunshroom")),
+        PlantAssetCatalogEntry("fume_shroom", "Duman Mantarı", "Fume-shroom", "reanim/fumeshroom.reanim", listOf("fumeshroom")),
+        PlantAssetCatalogEntry("grave_buster", "Mezar Yiyen", "Grave Buster", "reanim/gravebuster.reanim", listOf("gravebuster")),
+        PlantAssetCatalogEntry("hypno_shroom", "Hipnoz Mantarı", "Hypno-shroom", "reanim/hypnoshroom.reanim", listOf("hypnoshroom")),
+        PlantAssetCatalogEntry("scaredy_shroom", "Korkak Mantar", "Scaredy-shroom", "reanim/scaredyshroom.reanim", listOf("scaredyshroom")),
+        PlantAssetCatalogEntry("ice_shroom", "Buz Mantarı", "Ice-shroom", "reanim/iceshroom.reanim", listOf("iceshroom")),
+        PlantAssetCatalogEntry("doom_shroom", "Kıyamet Mantarı", "Doom-shroom", "reanim/doomshroom.reanim", listOf("doomshroom")),
+        PlantAssetCatalogEntry("lily_pad", "Nilüfer Yaprağı", "Lily Pad", "reanim/lilypad.reanim", listOf("lilypad")),
+        PlantAssetCatalogEntry("squash", "Ezici Kabak", "Squash", "reanim/squash.reanim", listOf("squash")),
+        PlantAssetCatalogEntry("threepeater", "Üçlü Atar", "Threepeater", "reanim/threepeater.reanim", listOf("threepeater")),
+        PlantAssetCatalogEntry("tangle_kelp", "Yosun Tuzağı", "Tangle Kelp", "reanim/tanglekelp.reanim", listOf("tanglekelp")),
+        PlantAssetCatalogEntry("jalapeno", "Acı Biber", "Jalapeno", "reanim/jalapeno.reanim", listOf("jalapeno", "fire_")),
+        PlantAssetCatalogEntry("spikeweed", "Diken Otu", "Spikeweed", "reanim/caltrop.reanim", listOf("caltrop", "spikeweed")),
+        PlantAssetCatalogEntry("torchwood", "Meşale Kütüğü", "Torchwood", "reanim/torchwood.reanim", listOf("torchwood", "firepea")),
+        PlantAssetCatalogEntry("tall_nut", "Uzun Ceviz", "Tall-nut", "reanim/tallnut.reanim", listOf("tallnut")),
+        PlantAssetCatalogEntry("sea_shroom", "Deniz Mantarı", "Sea-shroom", "reanim/seashroom.reanim", listOf("seashroom")),
+        PlantAssetCatalogEntry("plantern", "Fener Bitkisi", "Plantern", "reanim/plantern.reanim", listOf("plantern")),
+        PlantAssetCatalogEntry("cactus", "Kaktüs", "Cactus", "reanim/cactus.reanim", listOf("cactus")),
+        PlantAssetCatalogEntry("blover", "Rüzgar Yoncası", "Blover", "reanim/blover.reanim", listOf("blover")),
+        PlantAssetCatalogEntry("split_pea", "Çift Yönlü Bezelye", "Split Pea", "reanim/splitpea.reanim", listOf("splitpea")),
+        PlantAssetCatalogEntry("starfruit", "Yıldız Meyvesi", "Starfruit", "reanim/starfruit.reanim", listOf("starfruit")),
+        PlantAssetCatalogEntry("pumpkin", "Balkabağı Kalkanı", "Pumpkin", "reanim/pumpkin.reanim", listOf("pumpkin")),
+        PlantAssetCatalogEntry("magnet_shroom", "Mıknatıs Mantar", "Magnet-shroom", "reanim/magnetshroom.reanim", listOf("magnetshroom")),
+        PlantAssetCatalogEntry("cabbage_pult", "Lahana Mancınığı", "Cabbage-pult", "reanim/cabbagepult.reanim", listOf("cabbagepult")),
+        PlantAssetCatalogEntry("flower_pot", "Çiçek Saksısı", "Flower Pot", "reanim/pot.reanim", listOf("pot_", "flowerpot")),
+        PlantAssetCatalogEntry("kernel_pult", "Mısır Mancınığı", "Kernel-pult", "reanim/cornpult.reanim", listOf("cornpult", "kernelpult")),
+        PlantAssetCatalogEntry("coffee_bean", "Kahve Çekirdeği", "Coffee Bean", "reanim/coffeebean.reanim", listOf("coffeebean")),
+        PlantAssetCatalogEntry("garlic", "Sarımsak", "Garlic", "reanim/garlic.reanim", listOf("garlic")),
+        PlantAssetCatalogEntry("umbrella_leaf", "Şemsiye Yaprak", "Umbrella Leaf", "reanim/umbrellaleaf.reanim", listOf("umbrellaleaf")),
+        PlantAssetCatalogEntry("marigold", "Kadife Çiçeği", "Marigold", "reanim/marigold.reanim", listOf("marigold")),
+        PlantAssetCatalogEntry("melon_pult", "Karpuz Mancınığı", "Melon-pult", "reanim/melonpult.reanim", listOf("melonpult")),
+        PlantAssetCatalogEntry("gatling_pea", "Makineli Bezelye", "Gatling Pea", "reanim/gatlingpea.reanim", listOf("gatlingpea")),
+        PlantAssetCatalogEntry("twin_sunflower", "İkiz Ayçiçeği", "Twin Sunflower", "reanim/twinsunflower.reanim", listOf("twinsunflower")),
+        PlantAssetCatalogEntry("gloom_shroom", "Kasvet Mantarı", "Gloom-shroom", "reanim/gloomshroom.reanim", listOf("gloomshroom")),
+        PlantAssetCatalogEntry("cattail", "Kedi Kuyruğu", "Cattail", "reanim/cattail.reanim", listOf("cattail")),
+        PlantAssetCatalogEntry("winter_melon", "Kış Karpuzu", "Winter Melon", "reanim/wintermelon.reanim", listOf("wintermelon")),
+        PlantAssetCatalogEntry("gold_magnet", "Altın Mıknatıs", "Gold Magnet", "reanim/goldmagnet.reanim", listOf("goldmagnet")),
+        PlantAssetCatalogEntry("spikerock", "Diken Kayası", "Spikerock", "reanim/spikerock.reanim", listOf("spikerock")),
+        PlantAssetCatalogEntry("cob_cannon", "Mısır Topu", "Cob Cannon", "reanim/cobcannon.reanim", listOf("cobcannon")),
+        PlantAssetCatalogEntry("imitater", "Taklitçi", "Imitater", "reanim/imitater.reanim", listOf("imitater")),
+        PlantAssetCatalogEntry("sprout", "Zen Bahçesi Filizi", "Zen Garden Sprout", "reanim/zengarden_sprout.reanim", listOf("zengarden_sprout")),
+        PlantAssetCatalogEntry("sun_effect", "Güneş & Alev Efektleri", "Sun & Fire Effects", "reanim/sun.reanim", listOf("sun1", "sun2", "sun3", "firepea", "fire_"))
+    )
+
+    private val allPlantReanimPrefixes: List<String> = PLANT_CATALOG
+        .flatMap { it.filePrefixes }
+        .distinct()
+
+    private val plantExtraImagePrefixes: List<String> = listOf(
+        "projectile", "pea_particles", "snowpea_particles", "seedpacket",
+        "sun", "fireball", "crater", "plantshadow", "puffshroom",
+        "ice_", "butter", "cabbage", "melon", "wintermelon", "cobcannon",
+        "cornpult", "wallnut", "tallnut", "pumpkin", "garlic", "shroom"
+    )
+
+    private val zombieAssetPrefixes: List<String> = listOf(
+        "zombie", "zombatar", "gargantuar", "zamboni", "catapult", "dolphin",
+        "bobsled", "digger", "pogo", "bungi", "snorkle", "balloon",
+        "polevault", "jackbox", "yeti", "boss", "cone", "bucket",
+        "screendoor", "football", "newspaper", "brain"
+    )
+
+    /**
+     * Parses a PopCap .reanim XML or compiled zlib .reanim.compiled (magic 0xDEADFED4) blob
+     * to extract all referenced image base paths (reanim/<name>, images/<name>) and animation track names.
+     */
+    fun parseReanimBytes(rawBytes: ByteArray): ReanimParsedInfo {
+        if (rawBytes.isEmpty()) return ReanimParsedInfo(emptySet(), emptyList())
+        val payload: ByteArray = if (rawBytes.size >= 8) {
+            val hdr = ByteBuffer.wrap(rawBytes, 0, 8).order(ByteOrder.LITTLE_ENDIAN)
+            val cookie = hdr.int
+            val expectedSize = hdr.int
+            if (cookie == 0xDEADFED4.toInt() && expectedSize in 1..(16 * 1024 * 1024)) {
+                decompressZlib(rawBytes, 8, rawBytes.size - 8) ?: rawBytes
+            } else {
+                rawBytes
+            }
+        } else {
+            rawBytes
+        }
+
+        val ascii = String(payload, Charsets.ISO_8859_1)
+        val imageBases = linkedSetOf<String>()
+        val reanimImgRegex = Regex("""IMAGE_REANIM_([A-Za-z0-9_]+)""")
+        for (m in reanimImgRegex.findAll(ascii)) {
+            val stem = m.groupValues[1].lowercase()
+            imageBases += "reanim/$stem"
+            imageBases += "images/$stem"
+        }
+        val plainImgRegex = Regex("""IMAGE_(?!REANIM_)([A-Za-z0-9_]+)""")
+        for (m in plainImgRegex.findAll(ascii)) {
+            val stem = m.groupValues[1].lowercase()
+            imageBases += "images/$stem"
+            imageBases += "particles/$stem"
+        }
+
+        val animTracks = Regex("""\banim_[a-z0-9_]+\b""", RegexOption.IGNORE_CASE)
+            .findAll(ascii)
+            .map { it.value.lowercase() }
+            .distinct()
+            .sorted()
+            .toList()
+
+        return ReanimParsedInfo(imageBases = imageBases, animTracks = animTracks)
+    }
+
+    private fun decompressZlib(src: ByteArray, offset: Int, length: Int): ByteArray? = runCatching {
+        val inflater = Inflater()
+        try {
+            inflater.setInput(src, offset, length)
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (!inflater.finished()) {
+                val n = inflater.inflate(buf)
+                if (n <= 0) {
+                    if (inflater.needsInput() || inflater.needsDictionary()) break
+                } else {
+                    out.write(buf, 0, n)
+                }
+            }
+            out.toByteArray()
+        } finally {
+            inflater.end()
+        }
+    }.getOrNull()
+
+    /**
+     * Reads (width, height) directly from a PNG's 24-byte IHDR header without decoding pixel data.
+     */
+    fun readPngDimensions(pngBytes: ByteArray): Pair<Int, Int>? {
+        if (pngBytes.size < 24) return null
+        if (pngBytes[0] != 0x89.toByte() || pngBytes[1] != 0x50.toByte() ||
+            pngBytes[2] != 0x4E.toByte() || pngBytes[3] != 0x47.toByte()
+        ) return null
+        val bb = ByteBuffer.wrap(pngBytes, 16, 8).order(ByteOrder.BIG_ENDIAN)
+        val w = bb.int
+        val h = bb.int
+        return if (w > 0 && h > 0) w to h else null
+    }
+
+    /**
+     * Returns true if a PAK path is an editable UI, plant, or zombie graphic (or its sibling alpha mask)
+     * matching [scope].
      */
     fun isEditableUiAssetPath(
         path: String,
@@ -349,6 +520,19 @@ object BaseAssetTools {
         val stem = fileName.substringBeforeLast('.')
         val cleanStem = stem.trim('_')
         if (cleanStem.isEmpty()) return false
+
+        if (scope == UiAssetExportScope.PLANTS_ONLY || scope == UiAssetExportScope.PLANTS_AND_ZOMBIES) {
+            val isPlantReanim = dir == "reanim" && (
+                allPlantReanimPrefixes.any { cleanStem.startsWith(it) } ||
+                    cleanStem == "puff" || cleanStem == "splash" || cleanStem.startsWith("pot_")
+                )
+            val isPlantImg = dir == "images" && plantExtraImagePrefixes.any { cleanStem.startsWith(it) }
+            if (isPlantReanim || isPlantImg) return true
+            if (scope == UiAssetExportScope.PLANTS_ONLY) return false
+
+            // PLANTS_AND_ZOMBIES adds zombie reanim parts and zombie accessories/heads
+            return zombieAssetPrefixes.any { cleanStem.startsWith(it) }
+        }
 
         val isBannerOrLogo = cleanStem.startsWith("startready") ||
             cleanStem.startsWith("startset") ||

@@ -198,8 +198,10 @@ bool ModAssetCache::DrawSpriteSheetFrame(
 
 	const float effScaleX = std::abs(scaleX * g->mScaleX);
 	const float effScaleY = std::abs(scaleY * g->mScaleY);
-	const float drawW = static_cast<float>(fw) * effScaleX;
-	const float drawH = static_cast<float>(fh) * effScaleY;
+	const float baseW = (spec.drawWidth > 0) ? static_cast<float>(spec.drawWidth) : static_cast<float>(fw);
+	const float baseH = (spec.drawHeight > 0) ? static_cast<float>(spec.drawHeight) : static_cast<float>(fh);
+	const float drawW = baseW * effScaleX;
+	const float drawH = baseH * effScaleY;
 	const float drawX = x + static_cast<float>(spec.offsetX) * effScaleX;
 	const float drawY = y + static_cast<float>(spec.offsetY) * effScaleY;
 	Sexy::Rect dstRect(
@@ -263,7 +265,9 @@ bool ModAssetCache::DrawCustomPlantIcon(
 	// 2. Otherwise render frame 0 of the plant's SpriteSheet (SeedPacketDrawSeed applies 0.5x -> ~42px icon)
 	if (rec.spriteSheet.Valid())
 	{
-		float fitScale = 84.0f / static_cast<float>(std::max(rec.spriteSheet.frameWidth, rec.spriteSheet.frameHeight));
+		const int refW = rec.spriteSheet.drawWidth > 0 ? rec.spriteSheet.drawWidth : rec.spriteSheet.frameWidth;
+		const int refH = rec.spriteSheet.drawHeight > 0 ? rec.spriteSheet.drawHeight : rec.spriteSheet.frameHeight;
+		float fitScale = 84.0f / static_cast<float>(std::max(refW, refH));
 		return DrawSpriteSheetFrame(g, rec.spriteSheet, "idle", 0, x, y, fitScale * scaleX, fitScale * scaleY);
 	}
 
@@ -279,7 +283,9 @@ bool ModAssetCache::DrawCustomZombieIcon(
 	float scaleY)
 {
 	if (!g || !rec.spriteSheet.Valid()) return false;
-	float fitScale = 68.0f / static_cast<float>(std::max(rec.spriteSheet.frameWidth, rec.spriteSheet.frameHeight));
+	const int refW = rec.spriteSheet.drawWidth > 0 ? rec.spriteSheet.drawWidth : rec.spriteSheet.frameWidth;
+	const int refH = rec.spriteSheet.drawHeight > 0 ? rec.spriteSheet.drawHeight : rec.spriteSheet.frameHeight;
+	float fitScale = 68.0f / static_cast<float>(std::max(refW, refH));
 	return DrawSpriteSheetFrame(g, rec.spriteSheet, "walk", 0, x, y, fitScale * scaleX, fitScale * scaleY, false, rec.tintRgba);
 }
 

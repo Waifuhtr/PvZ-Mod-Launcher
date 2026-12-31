@@ -318,6 +318,8 @@ static SpriteSheetSpec ParseSpriteSheet(const nlohmann::json& j)
 	s.imagePath = j.value("image", j.value("Image", ""));
 	s.frameWidth = j.value("frameWidth", j.value("FrameWidth", 80));
 	s.frameHeight = j.value("frameHeight", j.value("FrameHeight", 80));
+	s.drawWidth = j.value("drawWidth", j.value("DrawWidth", 0));
+	s.drawHeight = j.value("drawHeight", j.value("DrawHeight", 0));
 	s.offsetX = j.value("offsetX", 0);
 	s.offsetY = j.value("offsetY", 0);
 	const auto* anims = j.contains("animations") ? &j["animations"] : (j.contains("Animations") ? &j["Animations"] : nullptr);

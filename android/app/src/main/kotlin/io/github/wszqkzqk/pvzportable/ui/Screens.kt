@@ -243,7 +243,7 @@ fun DashboardTab(
                     ) {
                         Icon(Icons.Default.Image, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Düzenlenebilir UI Görsellerini Dışa Aktar (.pvzmod)")
+                        Text("Oyun Görselleri & Bitki Sprite'larını Dışa Aktar")
                     }
                     TextButton(onClick = onRunCompat, enabled = !controller.isBusy) {
                         Text("Steam / Çok-Dilli GOTY Uyumluluk Yamasını Kontrol Et")
@@ -768,9 +768,9 @@ end)
         if (controller.hasBaseAssets) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Görsel / Türkçe Menü Mod Şablonu", fontWeight = FontWeight.Bold)
+                    Text("Görsel / Bitki Sprite & AI Şablonu Dışa Aktar", fontWeight = FontWeight.Bold)
                     Text(
-                        "Kendi main.pak dosyandan mezar taşı butonları ve banner'ları şeffaf PNG olarak dışa aktar. Düzenleyip .pvzmod/.zip olarak kurduğunda o butonun geçici yazı kutusu otomatik gizlenir.",
+                        "Kendi main.pak dosyandan ana menü butonlarını veya 49+ bitkinin tüm şeffaf parçalarını + piksel ölçü haritasını + örnek AI SpriteSheet şablonlarını .pvzmod.zip olarak çıkar.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Button(
@@ -780,7 +780,7 @@ end)
                     ) {
                         Icon(Icons.Default.Image, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("UI Görsellerini Dışa Aktar (.pvzmod ZIP)")
+                        Text("Görsel & Bitki Sprite Paketi Dışa Aktar")
                     }
                 }
             }
@@ -951,23 +951,41 @@ private fun UiAssetsExportDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("UI Görsellerini Dışa Aktar") },
+        title = { Text("Görsel & Sprite Şablonu Dışa Aktar") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
-                    "Kendi main.pak dosyandan buton ve banner görselleri ayrı alpha maskeleriyle birleştirilerek hazır şeffaf 32-bit PNG'lere dönüştürülür ve manifest.json + rehber ile .pvzmod.zip şablonu olarak kaydedilir.",
+                    "Kendi main.pak dosyandan seçtiğin kategorideki tüm görseller ayrı alpha maskeleriyle birleştirilerek hazır şeffaf 32-bit PNG + rehber ile .pvzmod.zip şablonu olarak kaydedilir.",
                     style = MaterialTheme.typography.bodySmall
                 )
-                Text(
-                    "Düzenlediğin PNG'leri paketleyip Modlar -> .pvzmod/.zip ile kurduğunda, o butonların üstündeki geçici metin kutusu otomatik kalkar!",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium
-                )
+                HorizontalDivider()
+                Text("Bitki & Karakter Sprite Paketleri (AI Çalışmaları İçin)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                 Button(
+                    onClick = { onSelectScope(UiAssetExportScope.PLANTS_ONLY) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Tüm Bitkiler + Mermiler & AI Sprite Rehberi")
+                }
+                Text(
+                    "49+ bitkinin tüm şeffaf reanim parçaları, tam piksel ölçü haritası, mermiler, tohum kartları + çalışan örnek AI SpriteSheet'ler ve hazır promptlar.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(
+                    onClick = { onSelectScope(UiAssetExportScope.PLANTS_AND_ZOMBIES) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Tüm Bitkiler + Zombiler (Tam Karakter Paketi)")
+                }
+                HorizontalDivider()
+                Text("Menü & Arayüz Çeviri Paketleri", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                OutlinedButton(
                     onClick = { onSelectScope(UiAssetExportScope.MAIN_MENU_AND_BANNERS) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Ana Menü & Banner'lar (Önerilen, Hızlı)")
+                    Text("Ana Menü & Banner'lar (Hızlı)")
                 }
                 OutlinedButton(
                     onClick = { onSelectScope(UiAssetExportScope.ALL_UI_AND_NOTES) },

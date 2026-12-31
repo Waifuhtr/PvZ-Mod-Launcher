@@ -295,3 +295,61 @@ TEST(ContentPatcherTest, BundledTurkishPackTranslatesAllSectionsAndRespectsConfi
 	ContentPatcher::Instance().Clear();
 	ModVfs::Instance().Clear();
 }
+
+TEST(ContentPatcherTest, SpriteSheetDrawWidthHeightSupportsHdAiSprites)
+{
+	ModVfs::Instance().Clear();
+	ModRegistry::Instance().Reset();
+	ModRegistry::Instance().SeedVanillaDefaults();
+	ContentPatcher::Instance().Clear();
+
+	fs::path tmp = fs::temp_directory_path() / "pvz_test_hd_sprite";
+	fs::remove_all(tmp);
+	fs::create_directories(tmp);
+	{
+		std::ofstream f(tmp / "content.json");
+		f << R"({
+			"Format": "1.0",
+			"Changes": [{
+				"Action": "EditData",
+				"Target": "Data/Plants",
+				"Entries": {
+					"peashooter": {
+						"spriteSheet": {
+							"image": "images/hd_pea.png",
+							"frameWidth": 256,
+							"frameHeight": 256,
+							"drawWidth": 80,
+							"drawHeight": 80,
+							"animations": {
+								"idle": { "frames": [0, 1, 2, 3], "fps": 8.0, "loop": true }
+							}
+						}
+					}
+				}
+			}]
+		})";
+	}
+
+	ModEntry mod;
+	mod.manifest.uniqueId = "test.hd_sprite";
+	mod.manifest.version = "1.0.0";
+	mod.rootPath = tmp.string();
+	ASSERT_TRUE(ModVfs::Instance().MountDirectory(mod.manifest.uniqueId, mod.rootPath));
+	ASSERT_TRUE(ContentPatcher::Instance().LoadPackForMod(mod, nlohmann::json::object()));
+
+	PatchContext ctx;
+	ContentPatcher::Instance().EvaluateAll(ctx);
+
+	const auto* pea = ModRegistry::Instance().FindPlant(0);
+	ASSERT_NE(pea, nullptr);
+	EXPECT_TRUE(pea->spriteSheet.Valid());
+	EXPECT_EQ(pea->spriteSheet.frameWidth, 256);
+	EXPECT_EQ(pea->spriteSheet.frameHeight, 256);
+	EXPECT_EQ(pea->spriteSheet.drawWidth, 80);
+	EXPECT_EQ(pea->spriteSheet.drawHeight, 80);
+
+	ContentPatcher::Instance().Clear();
+	ModVfs::Instance().Clear();
+	fs::remove_all(tmp);
+}
