@@ -333,7 +333,7 @@ TEST(ContentPatcherTest, SpriteSheetDrawWidthHeightSupportsHdAiSprites)
 
 	ModEntry mod;
 	mod.manifest.uniqueId = "test.hd_sprite";
-	mod.manifest.version = "1.0.0";
+	mod.manifest.version = SemVer{1, 0, 0};
 	mod.rootPath = tmp.string();
 	ASSERT_TRUE(ModVfs::Instance().MountDirectory(mod.manifest.uniqueId, mod.rootPath));
 	ASSERT_TRUE(ContentPatcher::Instance().LoadPackForMod(mod, nlohmann::json::object()));
