@@ -38,6 +38,7 @@
 #include "../System/TypingCheck.h"
 #include "../../PvzpLib/PvzpFoley.h"
 #include "../../PvzpLib/PvzpDebug.h"
+#include "../../PvzpLib/PvzpStringFile.h"
 #include "graphics/Font.h"
 #include "../../PvzpLib/Reanimator.h"
 #include "../../PvzpLib/PvzpParticle.h"
@@ -612,7 +613,7 @@ void GameSelector::DrawOverlay(Graphics* g)
 		{
 			Rect aWhiteSrc(0, 0, aWhite->mWidth, aWhite->mHeight);
 
-			auto drawStonePlaque = [&](DialogButton* btn, std::string_view labelKey, bool locked, float yFracTop, float yFracBot, float fontScale) {
+			auto drawStonePlaque = [&](NewLawnButton* btn, std::string_view labelKey, bool locked, float yFracTop, float yFracBot, float fontScale) {
 				if (!btn || !btn->mVisible || btn->mBtnNoDraw) return;
 				auto optTxt = PvzpStringTryTranslate(labelKey);
 				if (!optTxt || optTxt->empty()) return;

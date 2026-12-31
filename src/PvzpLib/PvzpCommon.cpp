@@ -22,8 +22,10 @@
 #include "SexyAppBase.h"
 #include "PvzpList.h"
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
+#include <vector>
 #include "PvzpDebug.h"
 #include "PvzpLog.h"
 #include "PvzpCommon.h"
