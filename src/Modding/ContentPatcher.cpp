@@ -311,6 +311,32 @@ void ContentPatcher::ApplyEditStrings(const ParsedPatch& patch, const PatchConte
 	}
 }
 
+static uint32_t ParseColorArgb(const nlohmann::json& j, uint32_t fallback = 0u)
+{
+	if (j.is_number_unsigned()) return j.get<uint32_t>();
+	if (j.is_number_integer()) return static_cast<uint32_t>(j.get<int64_t>());
+	if (!j.is_string()) return fallback;
+	std::string s = j.get<std::string>();
+	while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
+	while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+	if (s.empty()) return fallback;
+	if (s[0] == '#') s.erase(0, 1);
+	else if (s.size() >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) s.erase(0, 2);
+	if (s.size() != 6 && s.size() != 8) return fallback;
+	uint32_t v = 0;
+	for (char c : s)
+	{
+		v <<= 4;
+		if (c >= '0' && c <= '9') v |= static_cast<uint32_t>(c - '0');
+		else if (c >= 'a' && c <= 'f') v |= static_cast<uint32_t>(c - 'a' + 10);
+		else if (c >= 'A' && c <= 'F') v |= static_cast<uint32_t>(c - 'A' + 10);
+		else return fallback;
+	}
+	// Stored in engine ARGB order (0xAARRGGBB), matching StatusEffectEngine & ModAssetCache
+	if (s.size() == 6) v |= 0xFF000000u;
+	return v;
+}
+
 static SpriteSheetSpec ParseSpriteSheet(const nlohmann::json& j)
 {
 	SpriteSheetSpec s{};
@@ -374,6 +400,32 @@ void ContentPatcher::ApplyEditData(const ParsedPatch& patch, const PatchContext&
 			if (obj.contains("isFlying")) rec.isFlying = obj["isFlying"].get<bool>();
 			if (obj.contains("packetIcon")) rec.packetIconPath = obj["packetIcon"].get<std::string>();
 			if (obj.contains("spriteSheet")) rec.spriteSheet = ParseSpriteSheet(obj["spriteSheet"]);
+			if (obj.contains("reanimBase") && obj["reanimBase"].is_string())
+			{
+				rec.reanimBase = obj["reanimBase"].get<std::string>();
+				std::string baseClean = ToLowerStr(rec.reanimBase);
+				int32_t baseId = reg.ResolveSeedId(baseClean);
+				if (baseId < 0)
+				{
+					std::string compact;
+					for (char c : baseClean)
+						if (std::isalnum(static_cast<unsigned char>(c))) compact.push_back(c);
+					baseId = reg.ResolveSeedId(compact);
+				}
+				rec.reanimBaseSeed = baseId;
+			}
+			if (obj.contains("reanimParts") && obj["reanimParts"].is_object())
+			{
+				for (auto& [partKey, partVal] : obj["reanimParts"].items())
+				{
+					if (partVal.is_string())
+						rec.reanimParts[partKey] = SubstituteTokens(partVal.get<std::string>(), ctx, patch.modConfig);
+					else if (partVal.is_null() || (partVal.is_boolean() && !partVal.get<bool>()))
+						rec.reanimParts[partKey] = "";
+				}
+			}
+			if (obj.contains("ambientDripColor"))
+				rec.ambientDripColor = ParseColorArgb(obj["ambientDripColor"], 0u);
 			if (obj.contains("projectile"))
 			{
 				std::string pKey = obj["projectile"].get<std::string>();
@@ -406,7 +458,7 @@ void ContentPatcher::ApplyEditData(const ParsedPatch& patch, const PatchContext&
 			if (obj.contains("firstAllowedWave")) rec.firstAllowedWave = obj["firstAllowedWave"].get<int32_t>();
 			if (obj.contains("zombieValue")) rec.zombieValue = obj["zombieValue"].get<int32_t>();
 			if (obj.contains("scale")) rec.scale = obj["scale"].get<float>();
-			if (obj.contains("tint")) rec.tintRgba = obj["tint"].get<uint32_t>();
+			if (obj.contains("tint")) rec.tintRgba = ParseColorArgb(obj["tint"], 0xFFFFFFFFu);
 			if (obj.contains("deathSound")) rec.deathSoundId = obj["deathSound"].get<std::string>();
 			if (obj.contains("spriteSheet")) rec.spriteSheet = ParseSpriteSheet(obj["spriteSheet"]);
 
@@ -431,7 +483,8 @@ void ContentPatcher::ApplyEditData(const ParsedPatch& patch, const PatchContext&
 			if (obj.contains("splashDamage")) rec.splashDamage = obj["splashDamage"].get<int32_t>();
 			if (obj.contains("statusEffect")) rec.statusEffectId = obj["statusEffect"].get<std::string>();
 			if (obj.contains("statusDuration")) rec.statusDurationTicks = obj["statusDuration"].get<int32_t>();
-			if (obj.contains("tint")) rec.tintRgba = obj["tint"].get<uint32_t>();
+			if (obj.contains("tint")) rec.tintRgba = ParseColorArgb(obj["tint"], 0xFFFFFFFFu);
+			if (obj.contains("splatColor")) rec.splatColor = ParseColorArgb(obj["splatColor"], 0u);
 			if (obj.contains("rotationSpeed")) rec.rotationSpeed = obj["rotationSpeed"].get<float>();
 			if (obj.contains("scale")) rec.scale = obj["scale"].get<float>();
 			if (obj.contains("isLobbed")) rec.isLobbed = obj["isLobbed"].get<bool>();
@@ -473,6 +526,8 @@ void ContentPatcher::ApplyEditData(const ParsedPatch& patch, const PatchContext&
 			def.speedMultiplier = obj.value("speedMultiplier", 1.0f);
 			def.damageTakenMultiplier = obj.value("damageTakenMultiplier", 1.0f);
 			def.stunned = obj.value("stunned", false);
+			if (obj.contains("tint"))
+				def.tintRgba = ParseColorArgb(obj["tint"], 0xFFFFFFFFu);
 			StatusEffectEngine::Instance().RegisterEffect(std::move(def));
 		}
 	}

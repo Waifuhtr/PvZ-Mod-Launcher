@@ -353,3 +353,110 @@ TEST(ContentPatcherTest, SpriteSheetDrawWidthHeightSupportsHdAiSprites)
 	ModVfs::Instance().Clear();
 	fs::remove_all(tmp);
 }
+
+TEST(ContentPatcherTest, ReanimPartsAmbientDripSplatAndStatusTintParseCorrectly)
+{
+	ModVfs::Instance().Clear();
+	ModRegistry::Instance().Reset();
+	ModRegistry::Instance().SeedVanillaDefaults();
+	StatusEffectEngine::Instance().Reset();
+	ContentPatcher::Instance().Clear();
+
+	fs::path tmp = fs::temp_directory_path() / "pvz_test_reanim_parts";
+	fs::remove_all(tmp);
+	fs::create_directories(tmp);
+	{
+		std::ofstream f(tmp / "content.json");
+		f << R"({
+			"Format": "1.0",
+			"Changes": [
+				{
+					"Action": "EditData",
+					"Target": "Data/StatusEffects",
+					"Entries": {
+						"acid_melt": {
+							"maxStacks": 6,
+							"tickInterval": 35,
+							"damagePerTick": 8,
+							"speedMultiplier": 0.85,
+							"damageTakenMultiplier": 1.2,
+							"tint": "#7BF522"
+						}
+					}
+				},
+				{
+					"Action": "EditData",
+					"Target": "Data/Projectiles",
+					"Entries": {
+						"acid_glob": {
+							"damage": 18,
+							"speed": 3.4,
+							"statusEffect": "acid_melt",
+							"statusDuration": 360,
+							"splatColor": "#94F51E",
+							"image": "assets/proj_acid.png"
+						}
+					}
+				},
+				{
+					"Action": "EditData",
+					"Target": "Data/Plants",
+					"Entries": {
+						"acid_peashooter": {
+							"name": "Asit Bezelyesi",
+							"cost": 175,
+							"subClass": 1,
+							"projectile": "acid_glob",
+							"reanimBase": "peashooter",
+							"ambientDripColor": "#9CF51D",
+							"reanimParts": {
+								"PeaShooter_Head": "assets/parts/acid_head.png",
+								"PeaShooter_mouth": "assets/parts/acid_mouth.png",
+								"PeaShooter_headleaf_tip_top": "hidden"
+							}
+						}
+					}
+				}
+			]
+		})";
+	}
+
+	ModEntry mod;
+	mod.manifest.uniqueId = "test.acid_reanim";
+	mod.manifest.version = SemVer{2, 0, 0};
+	mod.rootPath = tmp.string();
+	ASSERT_TRUE(ModVfs::Instance().MountDirectory(mod.manifest.uniqueId, mod.rootPath));
+	ASSERT_TRUE(ContentPatcher::Instance().LoadPackForMod(mod, nlohmann::json::object()));
+
+	PatchContext ctx;
+	ContentPatcher::Instance().EvaluateAll(ctx);
+
+	const auto* effect = StatusEffectEngine::Instance().FindDef("acid_melt");
+	ASSERT_NE(effect, nullptr);
+	EXPECT_EQ(effect->tintRgba, 0xFF7BF522u);
+
+	StatusEffectEngine::Instance().Apply({EntityKind::Zombie, 42u}, "acid_melt", 300, 1, "test.acid_reanim");
+	auto mods = StatusEffectEngine::Instance().ComputeModifiers({EntityKind::Zombie, 42u});
+	EXPECT_TRUE(mods.hasTint);
+	EXPECT_EQ(mods.tintRgba, 0xFF7BF522u);
+
+	int32_t projId = ModRegistry::Instance().ResolveProjectileId("test.acid_reanim:acid_glob");
+	const auto* proj = ModRegistry::Instance().FindProjectile(projId);
+	ASSERT_NE(proj, nullptr);
+	EXPECT_EQ(proj->splatColor, 0xFF94F51Eu);
+
+	const auto* plant = ModRegistry::Instance().FindPlantById("test.acid_reanim:acid_peashooter");
+	ASSERT_NE(plant, nullptr);
+	EXPECT_TRUE(plant->UsesModReanim());
+	EXPECT_EQ(plant->reanimBase, "peashooter");
+	EXPECT_EQ(plant->reanimBaseSeed, 0);
+	EXPECT_EQ(plant->ambientDripColor, 0xFF9CF51Du);
+	EXPECT_EQ(plant->reanimParts.size(), 3u);
+	EXPECT_EQ(plant->reanimParts.at("PeaShooter_Head"), "assets/parts/acid_head.png");
+	EXPECT_EQ(plant->reanimParts.at("PeaShooter_headleaf_tip_top"), "hidden");
+
+	ContentPatcher::Instance().Clear();
+	StatusEffectEngine::Instance().Reset();
+	ModVfs::Instance().Clear();
+	fs::remove_all(tmp);
+}

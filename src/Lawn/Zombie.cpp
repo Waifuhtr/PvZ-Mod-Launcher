@@ -50,6 +50,7 @@
 #ifdef PVZP_MODDING
 #include "../Modding/EventBus.h"
 #include "../Modding/ModAssetCache.h"
+#include <cmath>
 #include "../Modding/ModRegistry.h"
 #include "../Modding/StatusEffectEngine.h"
 #endif
@@ -5778,6 +5779,29 @@ void Zombie::DrawReanim(Graphics* g, const ZombieDrawPosition& theDrawPos, int t
 		aExtraAdditiveColor = aColorOverride;
 		aEnableExtraAdditiveDraw = true;
 	}
+#ifdef PVZP_MODDING
+	uint32_t aStatusTintArgb = 0u;
+	if (mBoard && mZombiePhase != ZombiePhase::PHASE_ZOMBIE_BURNED)
+	{
+		uint32_t aZid = static_cast<uint32_t>(mBoard->ZombieGetID(this));
+		auto aMods = PvzMod::StatusEffectEngine::Instance().ComputeModifiers({PvzMod::EntityKind::Zombie, aZid});
+		if (aMods.hasTint && aMods.tintRgba != 0xFFFFFFFFu && aMods.tintRgba != 0u)
+		{
+			aStatusTintArgb = aMods.tintRgba;
+			const int tr = static_cast<int>((aStatusTintArgb >> 16) & 0xFF);
+			const int tg = static_cast<int>((aStatusTintArgb >> 8) & 0xFF);
+			const int tb = static_cast<int>(aStatusTintArgb & 0xFF);
+			const float pulse = 0.72f + 0.16f * std::sin(static_cast<float>(mBoard->mMainCounter + (aZid & 0x3Fu) * 5u) * 0.12f);
+			const float inv = 1.0f - pulse;
+			aColorOverride.mRed = std::clamp(static_cast<int>(aColorOverride.mRed * inv + tr * pulse), 0, 255);
+			aColorOverride.mGreen = std::clamp(static_cast<int>(aColorOverride.mGreen * inv + tg * pulse), 0, 255);
+			aColorOverride.mBlue = std::clamp(static_cast<int>(aColorOverride.mBlue * inv + tb * pulse), 0, 255);
+			Color aGlow(tr / 3, tg / 3, tb / 3, std::min(aFadeAlpha, 95));
+			aExtraAdditiveColor = ColorAdd(aExtraAdditiveColor, aGlow);
+			aEnableExtraAdditiveDraw = true;
+		}
+	}
+#endif
 	if (mJustGotShotCounter > 0 && !IsBobsledTeamWithSled())
 	{
 		int aGrayness = mJustGotShotCounter * 10;
@@ -5807,6 +5831,16 @@ void Zombie::DrawReanim(Graphics* g, const ZombieDrawPosition& theDrawPos, int t
 	{
 		aBodyReanim->DrawRenderGroup(g, theBaseRenderGroup);
 	}
+#ifdef PVZP_MODDING
+	if (aStatusTintArgb != 0u && mBoard && !IsDeadOrDying() && theBaseRenderGroup == RENDER_GROUP_NORMAL)
+	{
+		uint32_t aZid = static_cast<uint32_t>(mBoard->ZombieGetID(this));
+		float aCenterX = theDrawPos.mImageOffsetX + 42.0f;
+		float aTopY = theDrawPos.mImageOffsetY + theDrawPos.mBodyY + 18.0f;
+		float aBottomY = theDrawPos.mImageOffsetY + theDrawPos.mBodyY + 104.0f;
+		PvzMod::ModAssetCache::Instance().DrawStatusBubbles(g, aStatusTintArgb, static_cast<uint32_t>(mBoard->mMainCounter), aZid, aCenterX, aTopY, aBottomY);
+	}
+#endif
 
 	if (mShieldType != ShieldType::SHIELDTYPE_NONE)
 	{

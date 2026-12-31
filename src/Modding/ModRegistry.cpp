@@ -21,6 +21,19 @@ static std::string ToLowerKey(std::string_view s)
 	return out;
 }
 
+static std::string CompactAlphaNum(std::string_view s)
+{
+	std::string out;
+	out.reserve(s.size());
+	for (char c : s)
+	{
+		unsigned char u = static_cast<unsigned char>(c);
+		if (std::isalnum(u) || c == ':')
+			out.push_back(static_cast<char>(std::tolower(u)));
+	}
+	return out;
+}
+
 ModRegistry& ModRegistry::Instance()
 {
 	static ModRegistry sInstance;
@@ -142,7 +155,13 @@ void ModRegistry::SetVanillaPlant(const PlantStatsRecord& rec)
 		mPlantByName[nsKey] = copy.seedType;
 		auto colon = nsKey.find(':');
 		if (colon != std::string::npos)
-			mPlantByName[nsKey.substr(colon + 1)] = copy.seedType;
+		{
+			std::string local = nsKey.substr(colon + 1);
+			mPlantByName[local] = copy.seedType;
+			std::string compact = CompactAlphaNum(local);
+			if (!compact.empty() && compact != local)
+				mPlantByName[compact] = copy.seedType;
+		}
 	}
 }
 

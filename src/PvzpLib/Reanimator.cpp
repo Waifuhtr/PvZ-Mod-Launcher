@@ -310,6 +310,7 @@ ReanimatorTrackInstance::ReanimatorTrackInstance()
 	mTrackColor = Color::White;
 	mIgnoreColorOverride = false;
 	mIgnoreExtraAdditiveColor = false;
+	mFitImageOverride = false;
 }
 
 Reanimation::Reanimation()
@@ -347,6 +348,9 @@ Reanimation::~Reanimation()
 void Reanimation::ReanimationDelete()
 {
 	PVZP_ASSERT(mDead);
+#ifdef PVZP_MODDING
+	mModImageOverrides.clear();
+#endif
 	if (mTrackInstances != nullptr)
 	{
 		int aItemSize = mDefinition->mTracks.count * sizeof(ReanimatorTrackInstance);
@@ -702,27 +706,70 @@ bool Reanimation::DrawTrack(Graphics* g, int theTrackIndex, [[maybe_unused]] int
 			aPivotImage = nullptr;  // Invalid encoded handle.
 	}
 
-	if (mDefinition->mReanimAtlas != nullptr && aImage != nullptr)
+	bool aFitOverrideToOriginal = false;
+#ifdef PVZP_MODDING
+	bool aHasModImageOverride = false;
+	if (!mModImageOverrides.empty())
+	{
+		const Image* aOrigLookup = aPivotAtlasImage ? aPivotAtlasImage->mOriginalImage : aPivotImage;
+		if (aOrigLookup != nullptr)
+		{
+			if (auto aModIt = mModImageOverrides.find(aOrigLookup); aModIt != mModImageOverrides.end())
+			{
+				if (aModIt->second == nullptr)
+					return false;  // Part explicitly hidden by mod
+				aImage = aModIt->second;
+				aAtlasImage = nullptr;
+				aFitOverrideToOriginal = true;
+				aHasModImageOverride = true;
+			}
+		}
+	}
+#endif
+
+	if (
+#ifdef PVZP_MODDING
+		!aHasModImageOverride &&
+#endif
+		mDefinition->mReanimAtlas != nullptr && aImage != nullptr)
 	{
 		aAtlasImage = mDefinition->mReanimAtlas->GetEncodedReanimAtlas(aImage);  // Decode atlas handle from transform image.
 		if (aTrackInstance->mImageOverride != nullptr)
 		{
 			aImage = aTrackInstance->mImageOverride;
 			aAtlasImage = nullptr;
+			aFitOverrideToOriginal = aTrackInstance->mFitImageOverride;
 		}
 		else if (aAtlasImage == nullptr && reinterpret_cast<uintptr_t>(aImage) <= 1000)
 		{
 			aImage = nullptr;  // Invalid encoded handle; never treat it as a raw Image*.
 		}
 	}
-	else if (aTrackInstance->mImageOverride != nullptr)
+	else if (
+#ifdef PVZP_MODDING
+		!aHasModImageOverride &&
+#endif
+		aTrackInstance->mImageOverride != nullptr)
 	{
 		aImage = aTrackInstance->mImageOverride;
+		aFitOverrideToOriginal = aTrackInstance->mFitImageOverride;
 	}
 
 	SexyMatrix3 aMatrix;
 	bool aFullScreen = false;
-	if (aPivotAtlasImage != nullptr)
+	if (aFitOverrideToOriginal && aImage != nullptr && (aPivotAtlasImage != nullptr || aPivotImage != nullptr))
+	{
+		float aOrigW = aPivotAtlasImage
+			? static_cast<float>(aPivotAtlasImage->mWidth)
+			: static_cast<float>(aPivotImage->GetCelWidth());
+		float aOrigH = aPivotAtlasImage
+			? static_cast<float>(aPivotAtlasImage->mHeight)
+			: static_cast<float>(aPivotImage->GetCelHeight());
+		float aOvW = static_cast<float>(std::max(1, aImage->GetCelWidth()));
+		float aOvH = static_cast<float>(std::max(1, aImage->GetCelHeight()));
+		PvzpScaleTransformMatrix(aMatrix, aOrigW * 0.5f, aOrigH * 0.5f, aOrigW / aOvW, aOrigH / aOvH);
+	}
+	else if (aPivotAtlasImage != nullptr)
 	{
 		aMatrix.LoadIdentity();
 		SexyMatrix3Translation(aMatrix, aPivotAtlasImage->mWidth * 0.5f, aPivotAtlasImage->mHeight * 0.5f);  // Use original atlas metadata for pivot sizing.
@@ -1127,8 +1174,32 @@ Image* Reanimation::GetImageOverride(const char* theTrackName)
 
 void Reanimation::SetImageOverride(const char* theTrackName, Image* theImage)
 {
-	GetTrackInstanceByName(theTrackName)->mImageOverride = theImage;
+	ReanimatorTrackInstance* aTrack = GetTrackInstanceByName(theTrackName);
+	aTrack->mImageOverride = theImage;
+	aTrack->mFitImageOverride = false;
 }
+
+#ifdef PVZP_MODDING
+void Reanimation::SetModImageOverride(const Image* theOriginalImage, Image* theOverrideImage)
+{
+	if (theOriginalImage != nullptr)
+		mModImageOverrides[theOriginalImage] = theOverrideImage;
+}
+
+void Reanimation::SetModTrackImageOverride(const char* theTrackName, Image* theOverrideImage, bool theFitToOriginal)
+{
+	if (!theTrackName || !TrackExists(theTrackName))
+		return;
+	ReanimatorTrackInstance* aTrack = GetTrackInstanceByName(theTrackName);
+	aTrack->mImageOverride = theOverrideImage;
+	aTrack->mFitImageOverride = theFitToOriginal;
+}
+
+void Reanimation::ClearModImageOverrides()
+{
+	mModImageOverrides.clear();
+}
+#endif
 
 void Reanimation::SetTruncateDisappearingFrames(const char* theTrackName, bool theTruncateDisappearingFrames)
 {

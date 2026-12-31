@@ -15,6 +15,7 @@
 #include <string_view>
 #include <unordered_map>
 
+class Reanimation;
 namespace Sexy
 {
 class Graphics;
@@ -37,6 +38,32 @@ public:
 
 	// 4x4 opaque white MemoryImage for rotated localized UI plaques
 	Sexy::MemoryImage* GetWhitePixel();
+
+	// 24x24 smooth anti-aliased white disc for live acid drips & status bubbles
+	Sexy::MemoryImage* GetSoftCircleImage();
+
+	// Applies PlantStatsRecord::reanimParts overrides (both original part-image and track matches) to a Reanimation
+	void ApplyReanimParts(Reanimation* reanim, const PlantStatsRecord& rec);
+
+	// Renders smooth live melting/dripping droplets for plants with ambientDripColor
+	void DrawAmbientDrips(
+		Sexy::Graphics* g,
+		uint32_t colorArgb,
+		uint32_t tickCounter,
+		uint32_t seedHash,
+		float anchorX,
+		float anchorY,
+		float groundY);
+
+	// Renders live acid/poison/burn fizzing bubbles & melt drips over a status-affected zombie
+	void DrawStatusBubbles(
+		Sexy::Graphics* g,
+		uint32_t colorArgb,
+		uint32_t tickCounter,
+		uint32_t seedHash,
+		float centerX,
+		float topY,
+		float bottomY);
 
 	// Draws a single frame from a SpriteSheetSpec clip at (x, y) with optional tint/mirror/scale
 	bool DrawSpriteSheetFrame(

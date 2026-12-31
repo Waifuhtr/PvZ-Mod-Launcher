@@ -891,12 +891,15 @@ void Projectile::DoImpact(Zombie* theZombie)
 			return;
 		}
 	}
+	bool aPlayedModHitSound = false;
+	const PvzMod::ProjectileStatsRecord* aModProjImpact = nullptr;
 	if (theZombie && mBoard)
 	{
 		if (const auto* aProjRec = PvzMod::ModRegistry::Instance().FindProjectile(static_cast<int32_t>(mProjectileType)))
 		{
+			aModProjImpact = aProjRec;
 			if (!aProjRec->hitSoundId.empty())
-				PvzMod::ModAssetCache::Instance().PlaySound(aProjRec->hitSoundId);
+				aPlayedModHitSound = PvzMod::ModAssetCache::Instance().PlaySound(aProjRec->hitSoundId);
 
 			if (!aProjRec->statusEffectId.empty() && aProjRec->statusDurationTicks > 0)
 			{
@@ -939,6 +942,9 @@ void Projectile::DoImpact(Zombie* theZombie)
 			}
 		}
 	}
+#endif
+#ifdef PVZP_MODDING
+	if (!aPlayedModHitSound)
 #endif
 	PlayImpactSound(theZombie);
 
@@ -1024,8 +1030,28 @@ void Projectile::DoImpact(Zombie* theZombie)
 		break;
 	}
 
+#ifdef PVZP_MODDING
+	Color aModSplatColor = Color::White;
+	bool aHasModSplatColor = false;
+	if (!aModProjImpact)
+		aModProjImpact = PvzMod::ModRegistry::Instance().FindProjectile(static_cast<int32_t>(mProjectileType));
+	if (aModProjImpact && aModProjImpact->splatColor != 0u)
+	{
+		if (aEffect == ParticleEffect::PARTICLE_NONE)
+		{
+			aSplatPosX -= 15.0f;
+			aEffect = ParticleEffect::PARTICLE_PEA_SPLAT;
+		}
+		uint32_t c = aModProjImpact->splatColor;
+		int a = static_cast<int>((c >> 24) & 0xFF);
+		aModSplatColor = Color(static_cast<int>((c >> 16) & 0xFF), static_cast<int>((c >> 8) & 0xFF), static_cast<int>(c & 0xFF), a > 0 ? a : 255);
+		aHasModSplatColor = true;
+	}
+#endif
+
 	if (aEffect != ParticleEffect::PARTICLE_NONE)
 	{
+		PvzpParticleSystem* aSplatParticle = nullptr;
 		if (theZombie)
 		{
 			float aPosX = aSplatPosX + 52.0f - theZombie->mX;
@@ -1044,12 +1070,18 @@ void Projectile::DoImpact(Zombie* theZombie)
 			}
 
 			aPosY = std::clamp(aPosY, 20.0f, 100.0f);
-			theZombie->AddAttachedParticle(aPosX, aPosY, aEffect);
+			aSplatParticle = theZombie->AddAttachedParticle(aPosX, aPosY, aEffect);
 		}
 		else
 		{
-			mApp->AddPvzpParticle(aSplatPosX, aSplatPosY, mRenderOrder + 1, aEffect);
+			aSplatParticle = mApp->AddPvzpParticle(aSplatPosX, aSplatPosY, mRenderOrder + 1, aEffect);
 		}
+#ifdef PVZP_MODDING
+		if (aSplatParticle && aHasModSplatColor)
+		{
+			aSplatParticle->OverrideColor(nullptr, aModSplatColor);
+		}
+#endif
 	}
 
 #ifdef PVZP_MODDING

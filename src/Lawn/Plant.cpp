@@ -203,7 +203,35 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 	else
 		mLaunchCounter = 0;
 
-	switch (theSeedType)
+	SeedType aVisualSeedType = theSeedType;
+#ifdef PVZP_MODDING
+	const PvzMod::PlantStatsRecord* aModPlantInit = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(theSeedType));
+	if (aModPlantInit && aModPlantInit->UsesModReanim() &&
+		aModPlantInit->reanimBaseSeed >= 0 && aModPlantInit->reanimBaseSeed < static_cast<int32_t>(SeedType::NUM_SEED_TYPES))
+	{
+		aVisualSeedType = static_cast<SeedType>(aModPlantInit->reanimBaseSeed);
+	}
+	if (aBodyReanim && aModPlantInit && aModPlantInit->UsesModReanim())
+	{
+		PvzMod::ModAssetCache::Instance().ApplyReanimParts(aBodyReanim, *aModPlantInit);
+	}
+#endif
+
+	const SeedType aRigSwitchSeed =
+#ifdef PVZP_MODDING
+		(aModPlantInit && aModPlantInit->isCustom && aModPlantInit->UsesModReanim() &&
+			(aVisualSeedType == SeedType::SEED_PEASHOOTER || aVisualSeedType == SeedType::SEED_SNOWPEA ||
+			 aVisualSeedType == SeedType::SEED_REPEATER || aVisualSeedType == SeedType::SEED_LEFTPEATER ||
+			 aVisualSeedType == SeedType::SEED_GATLINGPEA || aVisualSeedType == SeedType::SEED_SPLITPEA ||
+			 aVisualSeedType == SeedType::SEED_THREEPEATER || aVisualSeedType == SeedType::SEED_MARIGOLD ||
+			 aVisualSeedType == SeedType::SEED_KERNELPULT))
+			? aVisualSeedType
+			: theSeedType;
+#else
+		theSeedType;
+#endif
+
+	switch (aRigSwitchSeed)
 	{
 	case SeedType::SEED_BLOVER:
 	{
@@ -241,6 +269,10 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 				aHeadReanim->AttachToAnotherReanimation(aBodyReanim, "anim_stem");
 			else if (aBodyReanim->TrackExists("anim_idle"))
 				aHeadReanim->AttachToAnotherReanimation(aBodyReanim, "anim_idle");
+#ifdef PVZP_MODDING
+			if (aModPlantInit && aModPlantInit->UsesModReanim())
+				PvzMod::ModAssetCache::Instance().ApplyReanimParts(aHeadReanim, *aModPlantInit);
+#endif
 		}
 		break;
 	case SeedType::SEED_SPLITPEA:
@@ -261,6 +293,13 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 		aHeadReanim2->SetFramesForLayer("anim_splitpea_idle");
 		aHeadReanim2->AttachToAnotherReanimation(aBodyReanim, "anim_idle");
 		mHeadReanimID2 = mApp->ReanimationGetID(aHeadReanim2);
+#ifdef PVZP_MODDING
+		if (aModPlantInit && aModPlantInit->UsesModReanim())
+		{
+			PvzMod::ModAssetCache::Instance().ApplyReanimParts(aHeadReanim1, *aModPlantInit);
+			PvzMod::ModAssetCache::Instance().ApplyReanimParts(aHeadReanim2, *aModPlantInit);
+		}
+#endif
 
 		break;
 	}
@@ -289,6 +328,14 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 		aHeadReanim3->SetFramesForLayer("anim_head_idle3");
 		aHeadReanim3->AttachToAnotherReanimation(aBodyReanim, "anim_head3");
 		mHeadReanimID3 = mApp->ReanimationGetID(aHeadReanim3);
+#ifdef PVZP_MODDING
+		if (aModPlantInit && aModPlantInit->UsesModReanim())
+		{
+			PvzMod::ModAssetCache::Instance().ApplyReanimParts(aHeadReanim1, *aModPlantInit);
+			PvzMod::ModAssetCache::Instance().ApplyReanimParts(aHeadReanim2, *aModPlantInit);
+			PvzMod::ModAssetCache::Instance().ApplyReanimParts(aHeadReanim3, *aModPlantInit);
+		}
+#endif
 
 		break;
 	}
@@ -752,9 +799,9 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
 	EndBlink();
 #ifdef PVZP_MODDING
 	if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
-		aModPlant && (aModPlant->isCustom || aModPlant->spriteSheet.Valid()))
+		aModPlant && (aModPlant->spriteSheet.Valid() || (aModPlant->isCustom && !aModPlant->UsesModReanim())))
 	{
-		mShootingCounter = 18;
+		mShootingCounter = 28;
 		return true;
 	}
 #endif
@@ -3009,7 +3056,7 @@ Reanimation* Plant::AttachBlinkAnim(Reanimation* theReanimBody)
 			aTrackToAttach = "anim_face2";
 		}
 	}
-	else if (mSeedType == SeedType::SEED_PEASHOOTER || mSeedType == SeedType::SEED_SNOWPEA || mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_LEFTPEATER || mSeedType == SeedType::SEED_GATLINGPEA)
+	else if (mSeedType == SeedType::SEED_PEASHOOTER || mSeedType == SeedType::SEED_SNOWPEA || mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_LEFTPEATER || mSeedType == SeedType::SEED_GATLINGPEA || mHeadReanimID != ReanimationID::REANIMATIONID_NULL)
 	{
 		if (theReanimBody->TrackExists("anim_stem"))
 		{
@@ -3037,6 +3084,13 @@ Reanimation* Plant::AttachBlinkAnim(Reanimation* theReanimBody)
 	aBlinkReanim->mLoopType = ReanimLoopType::REANIM_PLAY_ONCE_FULL_LAST_FRAME_AND_HOLD;
 	aBlinkReanim->mAnimRate = 15.0f;
 	aBlinkReanim->mColorOverride = theReanimBody->mColorOverride;
+#ifdef PVZP_MODDING
+	if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
+		aModPlant && aModPlant->UsesModReanim())
+	{
+		PvzMod::ModAssetCache::Instance().ApplyReanimParts(aBlinkReanim, *aModPlant);
+	}
+#endif
 
 	if (aTrackToAttach && aAnimToAttach->TrackExists(aTrackToAttach))
 	{
@@ -4079,8 +4133,10 @@ void Plant::Draw(Graphics* g)
 		else if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
 			aModPlant && aModPlant->spriteSheet.Valid())
 		{
-			uint32_t aTicks = (IsOnBoard() ? static_cast<uint32_t>(mBoard->mMainCounter) : static_cast<uint32_t>(mApp->mAppCounter))
-				+ static_cast<uint32_t>(mRow * 17 + mPlantCol * 11);
+			uint32_t aTicks = (mShootingCounter > 0)
+				? static_cast<uint32_t>(std::max(0, 28 - mShootingCounter))
+				: ((IsOnBoard() ? static_cast<uint32_t>(mBoard->mMainCounter) : static_cast<uint32_t>(mApp->mAppCounter))
+					+ static_cast<uint32_t>(mRow * 29 + mPlantCol * 19));
 			std::string_view aClip = (mShootingCounter > 0) ? "shoot" : "idle";
 			int aFlashAlpha = mHighlighted ? 196 : (mEatenFlashCountdown > 0 ? std::clamp(mEatenFlashCountdown * 3, 0, 255) : 0);
 			PvzMod::ModAssetCache::Instance().DrawSpriteSheetFrame(
@@ -4154,6 +4210,24 @@ void Plant::Draw(Graphics* g)
 		{
 			DrawMagnetItems(g);
 		}
+#ifdef PVZP_MODDING
+		if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
+			aModPlant && aModPlant->ambientDripColor != 0u && !mSquished)
+		{
+			float aAnchorX = aOffsetX + 14.0f;
+			float aAnchorY = aOffsetY + 30.0f;
+			if (mHeadReanimID != ReanimationID::REANIMATIONID_NULL && mApp->ReanimationTryToGet(mBodyReanimID) != nullptr)
+			{
+				int aHeadX = 0, aHeadY = 0;
+				GetPeaHeadOffset(aHeadX, aHeadY);
+				aAnchorX = aOffsetX + static_cast<float>(aHeadX) - 18.0f;
+				aAnchorY = aOffsetY + static_cast<float>(aHeadY) - 24.0f;
+			}
+			uint32_t aTick = IsOnBoard() ? static_cast<uint32_t>(mBoard->mMainCounter) : static_cast<uint32_t>(mApp->mAppCounter);
+			uint32_t aSeedHash = static_cast<uint32_t>(mRow * 53 + mPlantCol * 37 + static_cast<int>(mSeedType));
+			PvzMod::ModAssetCache::Instance().DrawAmbientDrips(g, aModPlant->ambientDripColor, aTick, aSeedHash, aAnchorX, aAnchorY, aOffsetY + 72.0f);
+		}
+#endif
 	}
 }
 
@@ -4589,7 +4663,14 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 
 		int aOriginX = mX + 52;
 		int aOriginY = mY + 18;
-		if (mBoard->GetFlowerPotAt(mPlantCol, mRow))
+		if (mHeadReanimID != ReanimationID::REANIMATIONID_NULL && mApp->ReanimationTryToGet(mBodyReanimID) != nullptr)
+		{
+			int aHeadOffX = 0, aHeadOffY = 0;
+			GetPeaHeadOffset(aHeadOffX, aHeadOffY);
+			aOriginX = mX + aHeadOffX + 24;
+			aOriginY = mY + aHeadOffY - 33;
+		}
+		else if (mBoard->GetFlowerPotAt(mPlantCol, mRow))
 			aOriginY -= 5;
 
 		int32_t aBurst = std::clamp(aModPlant->burstCount, 1, 5);
@@ -5101,9 +5182,12 @@ const PlantDefinition& GetPlantDefinition(SeedType theSeedType)
 		sModDef.mPlantImage = (theSeedType >= 0 && theSeedType < static_cast<int>(SeedType::NUM_SEED_TYPES))
 			? gPlantDefs[theSeedType].mPlantImage
 			: nullptr;
-		sModDef.mReanimationType = (aRec->reanimationType >= 0)
-			? static_cast<ReanimationType>(aRec->reanimationType)
-			: ReanimationType::REANIM_PEASHOOTER;
+		ReanimationType aResolvedReanim = ReanimationType::REANIM_PEASHOOTER;
+		if (aRec->reanimationType >= 0)
+			aResolvedReanim = static_cast<ReanimationType>(aRec->reanimationType);
+		else if (aRec->reanimBaseSeed >= 0 && aRec->reanimBaseSeed < static_cast<int32_t>(SeedType::NUM_SEED_TYPES))
+			aResolvedReanim = gPlantDefs[aRec->reanimBaseSeed].mReanimationType;
+		sModDef.mReanimationType = aResolvedReanim;
 		sModDef.mPacketIndex = aRec->packetIndex;
 		sModDef.mSeedCost = aRec->cost;
 		sModDef.mRefreshTime = aRec->refreshTime;

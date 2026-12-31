@@ -30,6 +30,9 @@
 #include "graphics/Color.h"
 #include "misc/Rect.h"
 #include "misc/SexyMatrix.h"
+#ifdef PVZP_MODDING
+#include <unordered_map>
+#endif
 //using namespace std;
 using namespace Sexy;
 
@@ -183,6 +186,7 @@ public:
 	bool                            mTruncateDisappearingFrames;
 	bool                            mIgnoreColorOverride;
 	bool                            mIgnoreExtraAdditiveColor;
+	bool                            mFitImageOverride;
 
 public:
 	ReanimatorTrackInstance();
@@ -213,6 +217,9 @@ public:
 	bool                            mEnableExtraOverlayDraw;
 	float                           mLastFrameTime;
 	FilterEffect                    mFilterEffect;
+#ifdef PVZP_MODDING
+	std::unordered_map<const Image*, Image*> mModImageOverrides; // Original Image* -> mod HD Image* (nullptr hides part)
+#endif
 
 public:
 	Reanimation();
@@ -242,6 +249,11 @@ public:
 	float                           GetTrackVelocity(const char* theTrackName);
 	void                 SetImageOverride(const char* theTrackName, Image* theImage);
 	Image*               GetImageOverride(const char* theTrackName);
+#ifdef PVZP_MODDING
+	void                 SetModImageOverride(const Image* theOriginalImage, Image* theOverrideImage);
+	void                 SetModTrackImageOverride(const char* theTrackName, Image* theOverrideImage, bool theFitToOriginal = true);
+	void                 ClearModImageOverrides();
+#endif
 	void                            ShowOnlyTrack(const char* theTrackName);
 	void                            GetTrackMatrix(int theTrackIndex, SexyTransform2D& theMatrix);
 	void                            AssignRenderGroupToTrack(const char* theTrackName, int theRenderGroup);

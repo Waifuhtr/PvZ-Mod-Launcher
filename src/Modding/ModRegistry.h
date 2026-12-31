@@ -74,6 +74,12 @@ struct PlantStatsRecord
 	std::string ownerModId;
 	std::string packetIconPath;
 	SpriteSheetSpec spriteSheet;
+	std::string reanimBase;                                      // Vanilla plant key for skeletal .reanim rig (e.g. "peashooter", "sunflower")
+	int32_t reanimBaseSeed = -1;                                 // Resolved vanilla SeedType matching reanimBase
+	std::unordered_map<std::string, std::string> reanimParts;    // Original part/track name -> VFS PNG path (or "" / "hidden" to hide)
+	uint32_t ambientDripColor = 0u;                              // 0 = disabled; RGBA hex (0xRRGGBBAA) for live melting/dripping FX
+
+	bool UsesModReanim() const noexcept { return !reanimBase.empty() || !reanimParts.empty(); }
 };
 
 struct ZombieStatsRecord
@@ -114,6 +120,7 @@ struct ProjectileStatsRecord
 	std::string statusEffectId;
 	int32_t statusDurationTicks = 0;
 	uint32_t tintRgba = 0xFFFFFFFFu;
+	uint32_t splatColor = 0u; // 0 = default/none; RGBA hex (0xRRGGBBAA) for colored impact splat particles
 	float rotationSpeed = 0.0f;
 	float scale = 1.0f;
 	bool isLobbed = false;
