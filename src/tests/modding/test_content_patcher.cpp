@@ -4,6 +4,7 @@
 #include "Modding/LuaRuntime.h"
 #include "Modding/ModRegistry.h"
 #include "Modding/ModVfs.h"
+#include "Modding/StatusEffectEngine.h"
 
 #include <filesystem>
 #include <fstream>
