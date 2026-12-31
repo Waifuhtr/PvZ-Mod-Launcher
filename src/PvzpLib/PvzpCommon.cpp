@@ -439,6 +439,8 @@ void PvzpDrawStringMatrix(Graphics* g, const _Font* theFont, const SexyMatrix3& 
 	aFont->Prepare();
 	int aCurXPos = 0;
 	int aCurPoolIdx = 0;
+	struct MatrixDiacritic { char32_t rawChar; float x; float y; float w; float h; };
+	std::vector<MatrixDiacritic> aDiacritics;
 	size_t aDecodeOffset = 0;
 	char32_t aCurRawChar = 0;
 	char32_t aNextRawChar = 0;
@@ -533,6 +535,16 @@ void PvzpDrawStringMatrix(Graphics* g, const _Font* theFont, const SexyMatrix3& 
 			aRenderCommand->mNext = nullptr;
 
 			int anOrderIdx = std::clamp(anOrder + 128, 0, 255);
+			if (aKernItr == aFont->mActiveLayerList.begin() && aCurRawChar != aChar && aRectItr->second.mWidth > 0 && aRectItr->second.mHeight > 0)
+			{
+				aDiacritics.push_back(MatrixDiacritic{
+					aCurRawChar,
+					static_cast<float>(anImageX),
+					static_cast<float>(anImageY),
+					static_cast<float>(aRectItr->second.mWidth),
+					static_cast<float>(aRectItr->second.mHeight)
+				});
+			}
 			if (gRenderTail[anOrderIdx])
 			{
 				gRenderTail[anOrderIdx]->mNext = aRenderCommand;
@@ -582,6 +594,58 @@ void PvzpDrawStringMatrix(Graphics* g, const _Font* theFont, const SexyMatrix3& 
 
 			aRenderCommand = aRenderCommand->mNext;
 		}
+	}
+
+	if (!aDiacritics.empty())
+	{
+		Color aSavedCol = g->GetColor();
+		auto mapPt = [&](float lx, float ly, int& ox, int& oy) {
+			ox = static_cast<int>(std::lround(theMatrix.m00 * lx + theMatrix.m01 * ly + theMatrix.m02));
+			oy = static_cast<int>(std::lround(theMatrix.m10 * lx + theMatrix.m11 * ly + theMatrix.m12));
+		};
+		const Color aShadow(0, 0, 0, std::min(200, theColor.mAlpha * 3 / 4));
+		auto putDot = [&](float lx, float ly, int w, int h) {
+			int sx, sy;
+			mapPt(lx, ly, sx, sy);
+			g->SetColor(aShadow);
+			g->FillRect(sx + 1, sy + 1, w, h);
+			g->SetColor(theColor);
+			g->FillRect(sx, sy, w, h);
+		};
+		for (const auto& d : aDiacritics)
+		{
+			const int s = std::clamp(static_cast<int>(d.h) / 9, 2, 4);
+			const float cx = d.x + d.w * 0.5f;
+			switch (d.rawChar)
+			{
+			case U'İ':
+				putDot(cx - s * 0.5f, d.y - s - 2.0f, s, s);
+				break;
+			case U'ğ':
+			case U'Ğ':
+				putDot(cx - s * 1.6f, d.y - s - 3.0f, s, s);
+				putDot(cx + s * 0.8f, d.y - s - 3.0f, s, s);
+				putDot(cx - s * 1.0f, d.y - s - 2.0f, s * 2, s);
+				break;
+			case U'ş':
+			case U'Ş':
+			case U'ç':
+			case U'Ç':
+				putDot(cx - s * 0.4f, d.y + d.h - 1.0f, s, s + 1);
+				putDot(cx - s * 1.1f, d.y + d.h + s - 1.0f, s + 1, s);
+				break;
+			case U'ö':
+			case U'Ö':
+			case U'ü':
+			case U'Ü':
+				putDot(cx - s * 1.3f, d.y - s - 2.0f, s, s);
+				putDot(cx + s * 0.4f, d.y - s - 2.0f, s, s);
+				break;
+			default:
+				break;
+			}
+		}
+		g->SetColor(aSavedCol);
 	}
 }
 

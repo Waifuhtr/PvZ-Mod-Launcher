@@ -302,6 +302,12 @@ void ContentPatcher::ApplyEditStrings(const ParsedPatch& patch, const PatchConte
 		std::string val = SubstituteTokens(v.get<std::string>(), ctx, patch.modConfig);
 		mAppliedStrings[upKey] = val;
 		if (mStringSetter) mStringSetter(upKey, val);
+		// Preserve exact-case keys too (e.g. AchievementsScreen uses "Home Lawn Security", "%s Achievement!")
+		if (k != upKey)
+		{
+			mAppliedStrings[k] = val;
+			if (mStringSetter) mStringSetter(k, val);
+		}
 	}
 }
 

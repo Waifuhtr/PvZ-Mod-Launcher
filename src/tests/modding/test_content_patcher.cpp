@@ -257,9 +257,14 @@ TEST(ContentPatcherTest, BundledTurkishPackTranslatesAllSectionsAndRespectsConfi
 	ContentPatcher::Instance().EvaluateAll(ctx);
 
 	const auto& tr = ContentPatcher::Instance().AppliedStrings();
-	EXPECT_GE(tr.size(), 500u);
+	EXPECT_GE(tr.size(), 750u);
 	EXPECT_EQ(tr.at("CLICK_TO_START"), "BAŞLAMAK İÇİN DOKUN!");
+	EXPECT_EQ(tr.at("SELECTOR_ADVENTURE"), "MACERA");
+	EXPECT_EQ(tr.at("SELECTOR_MINIGAMES"), "MİNİ OYUNLAR");
+	EXPECT_EQ(tr.at("BANNER_FINAL_WAVE"), "SON DALGA!");
 	EXPECT_EQ(tr.at("OPTIONS_MUSIC_LABEL"), "Müzik");
+	EXPECT_EQ(tr.at("Home Lawn Security"), "Bahçe Güvenliği");
+	EXPECT_EQ(tr.at("CRAZY_DAVE_2000"), "Makineli Bezelye tek seferde 4 bezelye ateşler! Çift Atar'ın üstüne dik!");
 	EXPECT_EQ(tr.at("PEASHOOTER"), "Bezelye Atar");
 	EXPECT_NE(tr.at("PEASHOOTER_DESCRIPTION").find("{KEYWORD}"), std::string::npos);
 	EXPECT_EQ(tr.at("GARGANTUAR"), "Dev Zombi (Gargantuar)");

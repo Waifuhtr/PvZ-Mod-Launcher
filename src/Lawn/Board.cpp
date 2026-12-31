@@ -5378,6 +5378,13 @@ void Board::NextWaveComing()
 	{
 		if (!IsSurvivalStageWithRepick() && mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_LAST_STAND && !mApp->IsContinuousChallenge())
 		{
+#ifdef PVZP_MODDING
+			if (auto aTrFinal = PvzpStringTryTranslate("[BANNER_FINAL_WAVE]"); aTrFinal && !aTrFinal->empty())
+			{
+				DisplayAdviceAgain("[BANNER_FINAL_WAVE]", MessageStyle::MESSAGE_STYLE_HUGE_WAVE, AdviceType::ADVICE_NONE);
+			}
+			else
+#endif
 			mApp->AddReanimation(0, 30, MakeRenderOrder(RenderLayer::RENDER_LAYER_ABOVE_UI, 0, 0), ReanimationType::REANIM_FINAL_WAVE);
 			mFinalWaveSoundCounter = 60;
 		}

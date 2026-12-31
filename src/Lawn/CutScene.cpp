@@ -1302,6 +1302,33 @@ void CutScene::AnimateBoard()
 
 	// Ready Set Plant animation
 	int aTimeReadySetPlant = TimeReadySetPlantStart + mLawnMowerTime + mSodTime + mGraveStoneTime + mCrazyDaveTime + mFogTime + mBossTime;
+#ifdef PVZP_MODDING
+	const bool aUseLocalizedReadySet =
+		PvzpStringTryTranslate("[BANNER_READY]").has_value() &&
+		PvzpStringTryTranslate("[BANNER_SET]").has_value() &&
+		PvzpStringTryTranslate("[BANNER_PLANT]").has_value();
+	if (mReadySetPlantTime > 0 && aUseLocalizedReadySet)
+	{
+		if (mCutsceneTime == aTimeReadySetPlant)
+		{
+			mBoard->DisplayAdvice("[BANNER_READY]", MessageStyle::MESSAGE_STYLE_BIG_MIDDLE_FAST, AdviceType::ADVICE_NONE);
+			mApp->PlaySample(SOUND_READYSETPLANT);
+			if (!mApp->IsFinalBossLevel())
+			{
+				mApp->mMusic->FadeOut(150);
+			}
+		}
+		else if (mCutsceneTime == aTimeReadySetPlant + 600)
+		{
+			mBoard->DisplayAdvice("[BANNER_SET]", MessageStyle::MESSAGE_STYLE_BIG_MIDDLE_FAST, AdviceType::ADVICE_NONE);
+		}
+		else if (mCutsceneTime == aTimeReadySetPlant + 1200)
+		{
+			mBoard->DisplayAdvice("[BANNER_PLANT]", MessageStyle::MESSAGE_STYLE_HUGE_WAVE, AdviceType::ADVICE_NONE);
+		}
+	}
+	else
+#endif
 	if (mReadySetPlantTime > 0 && mCutsceneTime == aTimeReadySetPlant)
 	{
 		mApp->AddReanimation(400, 324, Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_SCREEN_FADE, 0, 0), ReanimationType::REANIM_READYSETPLANT);
@@ -1484,6 +1511,13 @@ void CutScene::UpdateZombiesWon()
 		aReanimation->GetTrackInstanceByName("fullscreen")->mTrackColor = Color::Black;
 		mZombiesWonReanimID = mApp->ReanimationGetID(aReanimation);
 		aReanimation->SetFramesForLayer("ZombiesWon");
+#ifdef PVZP_MODDING
+		if (auto aTrWon = PvzpStringTryTranslate("[BANNER_ZOMBIES_WON]"); aTrWon && !aTrWon->empty())
+		{
+			aReanimation->AssignRenderGroupToTrack("ZombiesWon", RENDER_GROUP_HIDDEN);
+			mBoard->DisplayAdviceAgain("[BANNER_ZOMBIES_WON]", MessageStyle::MESSAGE_STYLE_HUGE_WAVE, AdviceType::ADVICE_NONE);
+		}
+#endif
 		mApp->PlayFoley(FoleyType::FOLEY_SCREAM);
 	}
 

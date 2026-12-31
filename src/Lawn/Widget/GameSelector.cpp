@@ -47,6 +47,11 @@
 #include <format>
 #include <memory>
 #include "graphics/Graphics.h"
+#include "graphics/MemoryImage.h"
+#ifdef PVZP_MODDING
+#include "../../Modding/ModAssetCache.h"
+#include <cmath>
+#endif
 
 static float gFlowerCenter[3][2] = { { 765.0f, 483.0f }, { 663.0f, 455.0f }, { 701.0f, 439.0f } };
 
@@ -478,7 +483,7 @@ void GameSelector::SyncProfile(bool theShowLoading)
 	{
 		mLoading = true;
 
-		mApp->DoDialog(Dialogs::DIALOG_MESSAGE, true, "Loading...", "", "", Dialog::BUTTONS_NONE);
+		mApp->DoDialog(Dialogs::DIALOG_MESSAGE, true, std::string(PvzpStringTranslate("[LOADING]")), "", "", Dialog::BUTTONS_NONE);
 		mApp->DrawDirtyStuff();
 		mApp->PreloadForUser();
 		mApp->KillDialog(Dialogs::DIALOG_MESSAGE);
@@ -598,6 +603,161 @@ void GameSelector::DrawOverlay(Graphics* g)
 	g->SetLinearBlend(true);
 	if (mApp->mPlayerInfo == nullptr)
 		return;
+
+#ifdef PVZP_MODDING
+	// Localized Main Menu Gravestones, Wood Signs & Garden Buttons (only active when a translation mod provides SELECTOR_* strings)
+	if (auto aAdvOpt = PvzpStringTryTranslate("[SELECTOR_ADVENTURE]"); aAdvOpt && !aAdvOpt->empty())
+	{
+		if (Sexy::MemoryImage* aWhite = PvzMod::ModAssetCache::Instance().GetWhitePixel())
+		{
+			Rect aWhiteSrc(0, 0, aWhite->mWidth, aWhite->mHeight);
+
+			auto drawStonePlaque = [&](DialogButton* btn, std::string_view labelKey, bool locked, float yFracTop, float yFracBot, float fontScale) {
+				if (!btn || !btn->mVisible || btn->mBtnNoDraw) return;
+				auto optTxt = PvzpStringTryTranslate(labelKey);
+				if (!optTxt || optTxt->empty()) return;
+				std::string txt(*optTxt);
+
+				const SexyVector2 p0 = btn->mPolygonShape[0];
+				const SexyVector2 p1 = btn->mPolygonShape[1];
+				const SexyVector2 p2 = btn->mPolygonShape[2];
+				const SexyVector2 p3 = btn->mPolygonShape[3];
+
+				const float dx = p1.x - p0.x;
+				const float dy = p1.y - p0.y;
+				const float width = std::hypot(dx, dy);
+				const float angleRad = -std::atan2(dy, dx);
+				const float yFracMid = 0.5f * (yFracTop + yFracBot);
+
+				const float topMidX = 0.5f * (p0.x + p1.x);
+				const float topMidY = 0.5f * (p0.y + p1.y);
+				const float botMidX = 0.5f * (p3.x + p2.x);
+				const float botMidY = 0.5f * (p3.y + p2.y);
+				const float hSpan = std::hypot(botMidX - topMidX, botMidY - topMidY);
+
+				const float cx = static_cast<float>(btn->mX) + topMidX + (botMidX - topMidX) * yFracMid;
+				const float cy = static_cast<float>(btn->mY) + topMidY + (botMidY - topMidY) * yFracMid;
+				const float plaqueW = width * 0.85f;
+				const float plaqueH = std::max(30.0f, hSpan * (yFracBot - yFracTop));
+
+				const bool hilite = !locked && (btn->mIsOver || btn->mIsDown);
+				const Color borderCol = locked ? Color(36, 40, 44, 245) : (hilite ? Color(48, 86, 42, 250) : Color(46, 50, 56, 248));
+				const Color bodyCol = locked ? Color(74, 78, 84, 246) : (hilite ? Color(126, 140, 128, 250) : Color(114, 120, 126, 248));
+
+				SexyTransform2D mBorder;
+				PvzpScaleRotateTransformMatrix(mBorder, cx, cy, angleRad, (plaqueW + 4.0f) / 4.0f, (plaqueH + 4.0f) / 4.0f);
+				PvzpBltMatrix(g, aWhite, mBorder, g->mClipRect, borderCol, Graphics::DRAWMODE_NORMAL, aWhiteSrc, g->mFilter);
+
+				SexyTransform2D mBody;
+				PvzpScaleRotateTransformMatrix(mBody, cx, cy, angleRad, plaqueW / 4.0f, plaqueH / 4.0f);
+				PvzpBltMatrix(g, aWhite, mBody, g->mClipRect, bodyCol, Graphics::DRAWMODE_NORMAL, aWhiteSrc, g->mFilter);
+
+				_Font* aFont = Sexy::FONT_HOUSEOFTERROR20 ? Sexy::FONT_HOUSEOFTERROR20 : Sexy::FONT_DWARVENTODCRAFT18;
+				if (aFont)
+				{
+					const float rawW = static_cast<float>(aFont->StringWidth(txt));
+					float effScale = fontScale;
+					if (rawW * effScale > plaqueW - 14.0f && rawW > 1.0f)
+						effScale = (plaqueW - 14.0f) / rawW;
+
+					const float textHalfW = rawW * 0.5f * effScale;
+					const float cosA = std::cos(-angleRad);
+					const float sinA = std::sin(-angleRad);
+					const float baseOffsetY = 9.0f * effScale;
+					const float tx = cx - textHalfW * cosA - baseOffsetY * sinA;
+					const float ty = cy - textHalfW * sinA + baseOffsetY * cosA;
+
+					SexyTransform2D mShadow;
+					PvzpScaleRotateTransformMatrix(mShadow, tx + 2.0f, ty + 2.0f, angleRad, effScale, effScale);
+					PvzpDrawStringMatrix(g, aFont, mShadow, txt, Color(16, 20, 24, 235));
+
+					const Color txtCol = locked ? Color(156, 162, 168) : (hilite ? Color(130, 255, 118) : Color(238, 244, 234));
+					SexyTransform2D mText;
+					PvzpScaleRotateTransformMatrix(mText, tx, ty, angleRad, effScale, effScale);
+					PvzpDrawStringMatrix(g, aFont, mText, txt, txtCol);
+				}
+			};
+
+			auto drawBadge = [&](int x, int y, int w, int h, std::string_view labelKey, Color bg, Color border, Color fg) {
+				auto optTxt = PvzpStringTryTranslate(labelKey);
+				if (!optTxt || optTxt->empty()) return;
+				g->SetColor(border);
+				g->FillRect(x - 1, y - 1, w + 2, h + 2);
+				g->SetColor(bg);
+				g->FillRect(x, y, w, h);
+				_Font* f = Sexy::FONT_BRIANNETOD12 ? Sexy::FONT_BRIANNETOD12 : Sexy::FONT_PICO129;
+				if (f)
+				{
+					PvzpDrawString(g, *optTxt, x + w / 2 + 1, y + h - 4, f, Color(15, 18, 22, 220), DS_ALIGN_CENTER);
+					PvzpDrawString(g, *optTxt, x + w / 2, y + h - 5, f, fg, DS_ALIGN_CENTER);
+				}
+			};
+
+			// 4 Main Gravestone Buttons (drawn BEFORE Adventure level numbers so level badge stays on top!)
+			if (mShowStartButton)
+				drawStonePlaque(mAdventureButton, "[SELECTOR_START_ADVENTURE]", false, 0.20f, 0.78f, 1.05f);
+			else
+				drawStonePlaque(mAdventureButton, "[SELECTOR_ADVENTURE]", false, 0.36f, 0.88f, 1.05f);
+			drawStonePlaque(mMinigameButton, "[SELECTOR_MINIGAMES]", mMinigamesLocked, 0.22f, 0.78f, 0.96f);
+			drawStonePlaque(mPuzzleButton, "[SELECTOR_PUZZLE]", mPuzzleLocked, 0.22f, 0.78f, 0.96f);
+			drawStonePlaque(mSurvivalButton, "[SELECTOR_SURVIVAL]", mSurvivalLocked, 0.22f, 0.78f, 0.92f);
+
+			// Bottom-right Options / Help / Quit buttons
+			if (mOptionsButton && mOptionsButton->mVisible && !mOptionsButton->mBtnNoDraw)
+			{
+				const bool hi = mOptionsButton->mIsOver || mOptionsButton->mIsDown;
+				drawBadge(mOptionsButton->mX - 4, mOptionsButton->mY + 20, 82, 22, "[SELECTOR_OPTIONS]",
+					hi ? Color(68, 96, 54, 245) : Color(52, 62, 54, 242), Color(28, 34, 28, 250),
+					hi ? Color(255, 250, 170) : Color(236, 240, 228));
+			}
+			if (mHelpButton && mHelpButton->mVisible && !mHelpButton->mBtnNoDraw)
+			{
+				const bool hi = mHelpButton->mIsOver || mHelpButton->mIsDown;
+				drawBadge(mHelpButton->mX - 8, mHelpButton->mY + 34, 68, 21, "[SELECTOR_HELP]",
+					hi ? Color(68, 96, 54, 245) : Color(52, 62, 54, 242), Color(28, 34, 28, 250),
+					hi ? Color(255, 250, 170) : Color(236, 240, 228));
+			}
+			if (mQuitButton && mQuitButton->mVisible && !mQuitButton->mBtnNoDraw)
+			{
+				const bool hi = mQuitButton->mIsOver || mQuitButton->mIsDown;
+				drawBadge(mQuitButton->mX - 4, mQuitButton->mY + 12, 64, 21, "[SELECTOR_QUIT]",
+					hi ? Color(128, 52, 46, 245) : Color(66, 50, 48, 242), Color(32, 22, 20, 250),
+					hi ? Color(255, 220, 190) : Color(242, 232, 225));
+			}
+
+			// Top-left Wood Sign ("Welcome back" + "Change user")
+			if (mSelectorState != SelectorAnimState::SELECTOR_OPEN && mSelectorState != SelectorAnimState::SELECTOR_NEW_USER)
+			{
+				if (auto aWelOpt = PvzpStringTryTranslate("[SELECTOR_WELCOME_BACK]"); aWelOpt && !aWelOpt->empty())
+				{
+					drawBadge(62, 52, 216, 23, "[SELECTOR_WELCOME_BACK]",
+						Color(94, 54, 24, 248), Color(48, 26, 10, 250), Color(255, 236, 170));
+				}
+				if (mChangeUserButton && mChangeUserButton->mVisible)
+				{
+					const bool hi = mChangeUserButton->mIsOver || mChangeUserButton->mIsDown;
+					drawBadge(mChangeUserButton->mX + 12, mChangeUserButton->mY + 4, 212, 22, "[SELECTOR_CHANGE_USER]",
+						hi ? Color(118, 68, 30, 248) : Color(88, 50, 22, 246), Color(46, 24, 10, 250),
+						hi ? Color(255, 252, 195) : Color(245, 226, 178));
+				}
+			}
+
+			// Optional Garden / Almanac / Shop / Achievements badges
+			if (mAlmanacButton && mAlmanacButton->mVisible)
+				drawBadge(mAlmanacButton->mX + 4, mAlmanacButton->mY + mAlmanacButton->mHeight - 16, 78, 19, "[ALMANAC_BUTTON]",
+					Color(72, 46, 26, 238), Color(210, 175, 95, 240), Color(255, 245, 195));
+			if (mStoreButton && mStoreButton->mVisible)
+				drawBadge(mStoreButton->mX + 6, mStoreButton->mY + mStoreButton->mHeight - 16, 76, 19, "[SHOP_BUTTON]",
+					Color(56, 48, 34, 238), Color(220, 195, 115, 240), Color(255, 245, 195));
+			if (mZenGardenButton && mZenGardenButton->mVisible)
+				drawBadge(mZenGardenButton->mX + 16, mZenGardenButton->mY + mZenGardenButton->mHeight - 18, 96, 19, "[ZEN_GARDEN]",
+					Color(36, 78, 42, 238), Color(165, 230, 140, 240), Color(235, 255, 220));
+			if (mAchievementsButton && mAchievementsButton->mVisible && !mAchievementsButton->mBtnNoDraw)
+				drawBadge(mAchievementsButton->mX + 6, mAchievementsButton->mY + mAchievementsButton->mHeight - 18, 96, 19, "[ACHIEVEMENTS_TITLE]",
+					Color(58, 62, 68, 238), Color(195, 200, 208, 240), Color(245, 245, 235));
+		}
+	}
+#endif
 
 	if (!mApp->IsIceDemo() && !mShowStartButton)
 	{

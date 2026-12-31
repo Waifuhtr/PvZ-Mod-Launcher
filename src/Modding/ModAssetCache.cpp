@@ -65,6 +65,24 @@ void ModAssetCache::Clear()
 	mDirectSoundIds.clear();
 }
 
+Sexy::MemoryImage* ModAssetCache::GetWhitePixel()
+{
+	if (!gSexyAppBase) return nullptr;
+	static constexpr const char* kWhiteKey = "__internal_white_4x4__";
+	if (auto it = mImages.find(kWhiteKey); it != mImages.end())
+		return it->second.get();
+
+	auto bits = std::make_unique<uint32_t[]>(16 + 1);
+	for (size_t i = 0; i < 16; ++i) bits[i] = 0xFFFFFFFFu;
+	auto img = std::make_unique<Sexy::MemoryImage>(gSexyAppBase);
+	img->AdoptBits(std::move(bits), 4, 4, true);
+	img->mHasAlpha = true;
+	img->mHasTrans = false;
+	Sexy::MemoryImage* raw = img.get();
+	mImages[kWhiteKey] = std::move(img);
+	return raw;
+}
+
 Sexy::MemoryImage* ModAssetCache::GetOrLoadImage(std::string_view vfsPath)
 {
 	if (vfsPath.empty() || !gSexyAppBase) return nullptr;

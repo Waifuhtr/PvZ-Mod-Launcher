@@ -35,6 +35,9 @@ public:
 	// Decodes a PNG from ModVfs (once) into a Sexy::MemoryImage with full 32-bit ARGB alpha
 	Sexy::MemoryImage* GetOrLoadImage(std::string_view vfsPath);
 
+	// 4x4 opaque white MemoryImage for rotated localized UI plaques
+	Sexy::MemoryImage* GetWhitePixel();
+
 	// Draws a single frame from a SpriteSheetSpec clip at (x, y) with optional tint/mirror/scale
 	bool DrawSpriteSheetFrame(
 		Sexy::Graphics* g,
