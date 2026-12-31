@@ -52,6 +52,9 @@
 #include <format>
 #include <memory>
 #include <unordered_map>
+#ifdef PVZP_MODDING
+#include "../Modding/ModVfs.h"
+#endif
 
 static const int	TimePanRightStart				= 1500;
 static const int	TimePanRightEnd					= 3500;
@@ -1303,7 +1306,10 @@ void CutScene::AnimateBoard()
 	// Ready Set Plant animation
 	int aTimeReadySetPlant = TimeReadySetPlantStart + mLawnMowerTime + mSodTime + mGraveStoneTime + mCrazyDaveTime + mFogTime + mBossTime;
 #ifdef PVZP_MODDING
-	const bool aUseLocalizedReadySet =
+	const bool aHasModReadyGraphics =
+		PvzMod::ModVfs::Instance().IsModded("reanim/StartReady.png") ||
+		PvzMod::ModVfs::Instance().IsModded("images/StartReady.png");
+	const bool aUseLocalizedReadySet = !aHasModReadyGraphics &&
 		PvzpStringTryTranslate("[BANNER_READY]").has_value() &&
 		PvzpStringTryTranslate("[BANNER_SET]").has_value() &&
 		PvzpStringTryTranslate("[BANNER_PLANT]").has_value();
@@ -1512,10 +1518,16 @@ void CutScene::UpdateZombiesWon()
 		mZombiesWonReanimID = mApp->ReanimationGetID(aReanimation);
 		aReanimation->SetFramesForLayer("ZombiesWon");
 #ifdef PVZP_MODDING
-		if (auto aTrWon = PvzpStringTryTranslate("[BANNER_ZOMBIES_WON]"); aTrWon && !aTrWon->empty())
+		const bool aHasModWonGraphic =
+			PvzMod::ModVfs::Instance().IsModded("images/ZombiesWon.png") ||
+			PvzMod::ModVfs::Instance().IsModded("reanim/ZombiesWon.png");
+		if (!aHasModWonGraphic)
 		{
-			aReanimation->AssignRenderGroupToTrack("ZombiesWon", RENDER_GROUP_HIDDEN);
-			mBoard->DisplayAdviceAgain("[BANNER_ZOMBIES_WON]", MessageStyle::MESSAGE_STYLE_HUGE_WAVE, AdviceType::ADVICE_NONE);
+			if (auto aTrWon = PvzpStringTryTranslate("[BANNER_ZOMBIES_WON]"); aTrWon && !aTrWon->empty())
+			{
+				aReanimation->AssignRenderGroupToTrack("ZombiesWon", RENDER_GROUP_HIDDEN);
+				mBoard->DisplayAdviceAgain("[BANNER_ZOMBIES_WON]", MessageStyle::MESSAGE_STYLE_HUGE_WAVE, AdviceType::ADVICE_NONE);
+			}
 		}
 #endif
 		mApp->PlayFoley(FoleyType::FOLEY_SCREAM);

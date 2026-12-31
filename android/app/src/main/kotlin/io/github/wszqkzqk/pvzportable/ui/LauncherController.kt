@@ -11,6 +11,7 @@ import io.github.wszqkzqk.pvzportable.game.BaseAssetScanner
 import io.github.wszqkzqk.pvzportable.game.BuiltinModsInstaller
 import io.github.wszqkzqk.pvzportable.game.DetectedAssetSource
 import io.github.wszqkzqk.pvzportable.game.DeviceAssetScanResult
+import io.github.wszqkzqk.pvzportable.game.UiAssetsExporter
 import io.github.wszqkzqk.pvzportable.modcore.AssetConflict
 import io.github.wszqkzqk.pvzportable.modcore.BaseAssetTools
 import io.github.wszqkzqk.pvzportable.modcore.ConfigSchema
@@ -23,6 +24,7 @@ import io.github.wszqkzqk.pvzportable.modcore.ModUrlDownloader
 import io.github.wszqkzqk.pvzportable.modcore.QuickModBuilder
 import io.github.wszqkzqk.pvzportable.modcore.QuickModSpec
 import io.github.wszqkzqk.pvzportable.modcore.ResolveReport
+import io.github.wszqkzqk.pvzportable.modcore.UiAssetExportScope
 import io.github.wszqkzqk.pvzportable.modcore.V4SaveSummary
 import io.github.wszqkzqk.pvzportable.modcore.normalizeModId
 import kotlinx.coroutines.Dispatchers
@@ -194,6 +196,18 @@ class LauncherController(private val context: Context) {
         }
         snackbarMessage = "${spec.name}.pvzmod kaydedildi!"
     }
+
+    suspend fun exportEditableUiAssetsTemplate(destUri: Uri, scope: UiAssetExportScope) =
+        runBusy("main.pak'tan düzenlenebilir UI görselleri şeffaf PNG'ye çevriliyor...") {
+            val res = context.contentResolver.openOutputStream(destUri)?.use { os ->
+                UiAssetsExporter.exportEditableUiAssetsModTemplate(storage.baseDir, os, scope)
+            } ?: Result.failure(IllegalStateException("Çıktı dosyası oluşturulamadı"))
+            res.onSuccess { report ->
+                snackbarMessage = "${report.exportedPngCount} şeffaf PNG (${report.mergedAlphaCount} alpha birleştirildi) dışa aktarıldı! Düzenleyip Modlar -> .pvzmod/.zip ile kurabilirsin."
+            }.onFailure { err ->
+                snackbarMessage = "UI görselleri dışa aktarılamadı: ${err.message}"
+            }
+        }
 
     suspend fun installModFromZipUri(uri: Uri) = runBusy("Mod paketi kuruluyor...") {
         val res = context.contentResolver.openInputStream(uri)?.use { input ->

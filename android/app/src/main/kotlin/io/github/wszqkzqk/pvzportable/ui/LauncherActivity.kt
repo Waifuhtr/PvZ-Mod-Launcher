@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.wszqkzqk.pvzportable.PvZPortableActivity
 import io.github.wszqkzqk.pvzportable.modcore.QuickModSpec
+import io.github.wszqkzqk.pvzportable.modcore.UiAssetExportScope
 import kotlinx.coroutines.launch
 
 class LauncherActivity : ComponentActivity() {
@@ -83,6 +84,7 @@ private fun LauncherRootScreen(
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var pendingStudioExport by remember { mutableStateOf<QuickModSpec?>(null) }
+    var pendingUiExportScope by remember { mutableStateOf<UiAssetExportScope?>(null) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -114,6 +116,21 @@ private fun LauncherRootScreen(
         val spec = pendingStudioExport
         pendingStudioExport = null
         if (uri != null && spec != null) scope.launch { controller.exportStudioModZip(spec, uri) }
+    }
+    val uiAssetsExportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val exportScope = pendingUiExportScope
+        pendingUiExportScope = null
+        if (uri != null && exportScope != null) {
+            scope.launch { controller.exportEditableUiAssetsTemplate(uri, exportScope) }
+        }
+    }
+    val triggerUiAssetsExport: (UiAssetExportScope) -> Unit = { exportScope ->
+        pendingUiExportScope = exportScope
+        val suggestedName = when (exportScope) {
+            UiAssetExportScope.MAIN_MENU_AND_BANNERS -> "pvz-turkce-menu-gorselleri.pvzmod.zip"
+            UiAssetExportScope.ALL_UI_AND_NOTES -> "pvz-tum-ui-gorselleri.pvzmod.zip"
+        }
+        uiAssetsExportPicker.launch(suggestedName)
     }
 
     Scaffold(
@@ -178,6 +195,7 @@ private fun LauncherRootScreen(
                     onDeepScanFolder = { baseScanDirPicker.launch(null) },
                     onImportDetectedSource = { src -> scope.launch { controller.importDetectedAssetSource(src) } },
                     onRunCompat = { scope.launch { controller.runCompatGenerator() } },
+                    onExportUiAssets = triggerUiAssetsExport,
                     onLaunchGame = onLaunchGame
                 )
                 1 -> ModsTab(
@@ -195,7 +213,8 @@ private fun LauncherRootScreen(
                     onExportStudioZip = { spec ->
                         pendingStudioExport = spec
                         studioExportPicker.launch("${spec.uniqueId}.pvzmod")
-                    }
+                    },
+                    onExportUiAssets = triggerUiAssetsExport
                 )
                 4 -> ConsoleTab(controller = controller)
             }

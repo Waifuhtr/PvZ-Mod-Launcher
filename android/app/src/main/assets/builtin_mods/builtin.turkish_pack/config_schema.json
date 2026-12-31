@@ -21,6 +21,13 @@
       "label": "Dükkan, Zen Bahçesi ve Zombatar",
       "description": "Çılgın Dave'in Dükkanı, Zen Bahçesi araçları ve Zombatar metinlerini Türkçeleştirir.",
       "default": true
+    },
+    {
+      "key": "drawGravestoneTextOverlay",
+      "type": "bool",
+      "label": "Mezar Taşı & Banner Yazı Plakaları",
+      "description": "Kendi özel Türkçe PNG'lerini eklemediğin mezar taşı, tabela ve Hazır-Nişan-Dik / Son Dalga grafiklerinde geçici Türkçe yazı gösterir. Kendi PNG'ni eklediğin butonlarda otomatik gizlenir.",
+      "default": true
     }
   ]
 }

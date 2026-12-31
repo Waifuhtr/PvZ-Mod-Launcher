@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -71,6 +72,7 @@ import io.github.wszqkzqk.pvzportable.modcore.QuickFusionSpec
 import io.github.wszqkzqk.pvzportable.modcore.QuickModSpec
 import io.github.wszqkzqk.pvzportable.modcore.QuickPlantTweak
 import io.github.wszqkzqk.pvzportable.modcore.ResolveStatus
+import io.github.wszqkzqk.pvzportable.modcore.UiAssetExportScope
 import io.github.wszqkzqk.pvzportable.modcore.normalizeModId
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -89,8 +91,11 @@ fun DashboardTab(
     onDeepScanFolder: () -> Unit,
     onImportDetectedSource: (DetectedAssetSource) -> Unit,
     onRunCompat: () -> Unit,
+    onExportUiAssets: (UiAssetExportScope) -> Unit,
     onLaunchGame: (safeMode: Boolean, vanillaMode: Boolean) -> Unit
 ) {
+    var showUiExportDialog by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -231,11 +236,30 @@ fun DashboardTab(
                     }
                 }
                 if (controller.hasBaseAssets) {
+                    OutlinedButton(
+                        onClick = { showUiExportDialog = true },
+                        enabled = !controller.isBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Image, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Düzenlenebilir UI Görsellerini Dışa Aktar (.pvzmod)")
+                    }
                     TextButton(onClick = onRunCompat, enabled = !controller.isBusy) {
                         Text("Steam / Çok-Dilli GOTY Uyumluluk Yamasını Kontrol Et")
                     }
                 }
             }
+        }
+
+        if (showUiExportDialog) {
+            UiAssetsExportDialog(
+                onDismiss = { showUiExportDialog = false },
+                onSelectScope = { scope ->
+                    showUiExportDialog = false
+                    onExportUiAssets(scope)
+                }
+            )
         }
 
         controller.lastScanResult?.let { scan ->
@@ -693,8 +717,10 @@ fun ProfilesTab(
 @Composable
 fun StudioTab(
     controller: LauncherController,
-    onExportStudioZip: (QuickModSpec) -> Unit
+    onExportStudioZip: (QuickModSpec) -> Unit,
+    onExportUiAssets: (UiAssetExportScope) -> Unit
 ) {
+    var showUiExportDialog by remember { mutableStateOf(false) }
     var modId by remember { mutableStateOf("oyuncu.benimmodum") }
     var modName by remember { mutableStateOf("Benim Süper Modum") }
     var plantKey by remember { mutableStateOf("peashooter") }
@@ -737,6 +763,37 @@ end)
             Icon(Icons.Default.Build, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("Mod Stüdyosu (Telefonda Mod Yap)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+
+        if (controller.hasBaseAssets) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Görsel / Türkçe Menü Mod Şablonu", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Kendi main.pak dosyandan mezar taşı butonları ve banner'ları şeffaf PNG olarak dışa aktar. Düzenleyip .pvzmod/.zip olarak kurduğunda o butonun geçici yazı kutusu otomatik gizlenir.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        onClick = { showUiExportDialog = true },
+                        enabled = !controller.isBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Image, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("UI Görsellerini Dışa Aktar (.pvzmod ZIP)")
+                    }
+                }
+            }
+        }
+
+        if (showUiExportDialog) {
+            UiAssetsExportDialog(
+                onDismiss = { showUiExportDialog = false },
+                onSelectScope = { scope ->
+                    showUiExportDialog = false
+                    onExportUiAssets(scope)
+                }
+            )
         }
 
         OutlinedTextField(value = modName, onValueChange = { modName = it }, label = { Text("Mod Adı") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -885,4 +942,44 @@ fun ConsoleTab(controller: LauncherController) {
             }
         }
     }
+}
+
+@Composable
+private fun UiAssetsExportDialog(
+    onDismiss: () -> Unit,
+    onSelectScope: (UiAssetExportScope) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("UI Görsellerini Dışa Aktar") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Kendi main.pak dosyandan buton ve banner görselleri ayrı alpha maskeleriyle birleştirilerek hazır şeffaf 32-bit PNG'lere dönüştürülür ve manifest.json + rehber ile .pvzmod.zip şablonu olarak kaydedilir.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "Düzenlediğin PNG'leri paketleyip Modlar -> .pvzmod/.zip ile kurduğunda, o butonların üstündeki geçici metin kutusu otomatik kalkar!",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium
+                )
+                Button(
+                    onClick = { onSelectScope(UiAssetExportScope.MAIN_MENU_AND_BANNERS) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Ana Menü & Banner'lar (Önerilen, Hızlı)")
+                }
+                OutlinedButton(
+                    onClick = { onSelectScope(UiAssetExportScope.ALL_UI_AND_NOTES) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Tüm UI, Dükkan, Almanak & Zombi Mektupları")
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("İptal") }
+        }
+    )
 }

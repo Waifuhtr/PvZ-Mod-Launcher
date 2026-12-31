@@ -4,10 +4,8 @@
     {
       "Action": "EditStrings",
       "Target": "Strings/LawnStrings",
-      "When": { "Config.translateMenusAndTips": true },
+      "When": { "Config.drawGravestoneTextOverlay": true },
       "Entries": {
-        "LOADING": "YÜKLENİYOR...",
-        "CLICK_TO_START": "BAŞLAMAK İÇİN DOKUN!",
         "SELECTOR_START_ADVENTURE": "MACERAYA BAŞLA",
         "SELECTOR_ADVENTURE": "MACERA",
         "SELECTOR_MINIGAMES": "MİNİ OYUNLAR",
@@ -23,7 +21,16 @@
         "BANNER_SET": "NİŞAN...",
         "BANNER_PLANT": "DİK!",
         "BANNER_FINAL_WAVE": "SON DALGA!",
-        "BANNER_ZOMBIES_WON": "ZOMBİLER BEYNİNİ YEDİ!",
+        "BANNER_ZOMBIES_WON": "ZOMBİLER BEYNİNİ YEDİ!"
+      }
+    },
+    {
+      "Action": "EditStrings",
+      "Target": "Strings/LawnStrings",
+      "When": { "Config.translateMenusAndTips": true },
+      "Entries": {
+        "LOADING": "YÜKLENİYOR...",
+        "CLICK_TO_START": "BAŞLAMAK İÇİN DOKUN!",
         "OPTIONS_HEADER": "Ayarlar",
         "NOT_SUPPORTED": "Desteklenmiyor",
         "HARDWARE_ACCELERATION_NOT_SUPPORTED": "3B donanım hızlandırma bu cihazda desteklenmiyor.",

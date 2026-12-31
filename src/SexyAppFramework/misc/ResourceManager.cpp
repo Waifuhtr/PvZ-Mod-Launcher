@@ -33,6 +33,9 @@
 #include "FileSystem.h"
 #include "XMLParser.h"
 #include "sound/SoundManager.h"
+#ifdef PVZP_MODDING
+#include "../../Modding/ModVfs.h"
+#endif
 #include "graphics/MemoryImage.h"
 #include "graphics/ImageFont.h"
 #include "imagelib/ImageLib.h"
@@ -700,6 +703,26 @@ bool ResourceManager::LoadAlphaGridImage(ImageRes *theRes, MemoryImage *theImage
 
 bool ResourceManager::LoadAlphaImage(ImageRes *theRes, MemoryImage *theImage)
 {
+#ifdef PVZP_MODDING
+	// If a mod replaced this resource with a standalone RGBA PNG in ModVfs without providing a custom alpha mask,
+	// keep the mod PNG's own embedded alpha channel rather than clipping it with vanilla main.pak's old alpha mask.
+	{
+		auto& vfs = PvzMod::ModVfs::Instance();
+		const std::string& p = theRes->mPath;
+		const auto slash = p.rfind('/');
+		const auto dot = p.rfind('.');
+		const std::string base = (dot != std::string::npos && (slash == std::string::npos || dot > slash))
+			? p.substr(0, dot) : p;
+		if (vfs.IsModded(base + ".png"))
+		{
+			const std::string& ap = theRes->mAlphaImage;
+			const bool modHasAlpha = vfs.IsModded(ap) || vfs.IsModded(ap + ".png") ||
+				vfs.IsModded(ap + ".gif") || vfs.IsModded(ap + ".jpg");
+			if (!modHasAlpha)
+				return true;
+		}
+	}
+#endif
 	SEXY_PERF_BEGIN("ResourceManager::GetImage");
 	ImageLib::Image* anAlphaImage = ImageLib::GetImage(theRes->mAlphaImage,true);
 	SEXY_PERF_END("ResourceManager::GetImage");

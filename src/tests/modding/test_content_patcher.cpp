@@ -245,11 +245,12 @@ TEST(ContentPatcherTest, BundledTurkishPackTranslatesAllSectionsAndRespectsConfi
 	mod.rootPath = packDir.string();
 	ASSERT_TRUE(ModVfs::Instance().MountDirectory(mod.manifest.uniqueId, mod.rootPath));
 
-	// 1. All 3 translation sections enabled
+	// 1. All 4 translation sections enabled
 	nlohmann::json allOn = {
 		{"translateMenusAndTips", true},
 		{"translateAlmanac", true},
-		{"translateStoreAndZen", true}
+		{"translateStoreAndZen", true},
+		{"drawGravestoneTextOverlay", true}
 	};
 	ASSERT_TRUE(ContentPatcher::Instance().LoadPackForMod(mod, allOn));
 	PatchContext ctx;
@@ -270,16 +271,19 @@ TEST(ContentPatcherTest, BundledTurkishPackTranslatesAllSectionsAndRespectsConfi
 	EXPECT_EQ(tr.at("GARGANTUAR"), "Dev Zombi (Gargantuar)");
 	EXPECT_EQ(tr.at("STORE"), "ÇILGIN DAVE'İN DÜKKANI");
 
-	// 2. Almanac disabled: menus still apply, almanac keys skipped
+	// 2. Almanac & gravestone text overlay disabled: menus still apply, almanac & gravestone plaques skipped
 	ContentPatcher::Instance().Clear();
 	nlohmann::json noAlmanac = {
 		{"translateMenusAndTips", true},
 		{"translateAlmanac", false},
-		{"translateStoreAndZen", false}
+		{"translateStoreAndZen", false},
+		{"drawGravestoneTextOverlay", false}
 	};
 	ASSERT_TRUE(ContentPatcher::Instance().LoadPackForMod(mod, noAlmanac));
 	ContentPatcher::Instance().EvaluateAll(ctx);
 	EXPECT_EQ(ContentPatcher::Instance().AppliedStrings().count("CLICK_TO_START"), 1u);
+	EXPECT_EQ(ContentPatcher::Instance().AppliedStrings().count("SELECTOR_ADVENTURE"), 0u);
+	EXPECT_EQ(ContentPatcher::Instance().AppliedStrings().count("BANNER_FINAL_WAVE"), 0u);
 	EXPECT_EQ(ContentPatcher::Instance().AppliedStrings().count("PEASHOOTER_DESCRIPTION"), 0u);
 	EXPECT_EQ(ContentPatcher::Instance().AppliedStrings().count("STORE"), 0u);
 

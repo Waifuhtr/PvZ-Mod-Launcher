@@ -27,6 +27,9 @@
 #include "Common.h"
 #include "FileSystem.h"
 #include "ImageLib.h"
+#ifdef PVZP_MODDING
+#include "../../Modding/ModVfs.h"
+#endif
 #include "png.h"
 #include <math.h>
 #include <array>
@@ -1227,8 +1230,17 @@ Image* ImageLib::GetImage(const std::string& theFilename, bool lookForAlphaImage
 	else
 		aFilename = theFilename;
 
-	// Load image, trying each supported format
+	// Load image, trying each supported format (prefer modded RGBA PNG over vanilla JPG/GIF)
+#ifdef PVZP_MODDING
+	const std::string aModPngPath = aFilename + ".png";
+	const bool aModHasPng = PvzMod::ModVfs::Instance().IsModded(aModPngPath);
+	Image* anImage = aModHasPng ? GetPNGImage(aModPngPath) : nullptr;
+	const bool aUsedModPng = (anImage != nullptr);
+	if (!anImage)
+		anImage = TryLoadByExt(aFilename, anExt);
+#else
 	Image* anImage = TryLoadByExt(aFilename, anExt);
+#endif
 
 	// Probe alpha images with fast existence check
 	std::unique_ptr<Image> anAlphaImage;
@@ -1237,16 +1249,34 @@ Image* ImageLib::GetImage(const std::string& theFilename, bool lookForAlphaImage
 		const auto slashEnd = (aLastSlashPos != std::string::npos) ? aLastSlashPos + 1 : 0;
 		const std::string alphaPath1 = theFilename.substr(0, slashEnd) + "_" +
 			theFilename.substr(slashEnd);
+		const std::string alphaPath2 = theFilename + "_";
 
+#ifdef PVZP_MODDING
+		auto modHasAnyAlpha = [](const std::string& basePath) -> bool {
+			auto& vfs = PvzMod::ModVfs::Instance();
+			if (vfs.IsModded(basePath)) return true;
+			for (const auto& [ext, _] : kImageExts)
+				if (vfs.IsModded(basePath + std::string(ext))) return true;
+			return false;
+		};
+		// When a mod supplied a standalone RGBA PNG, do NOT overwrite its alpha with vanilla main.pak masks
+		// unless the mod explicitly supplied its own alpha mask too.
+		const bool allowAlpha1 = !aUsedModPng || modHasAnyAlpha(alphaPath1);
+		const bool allowAlpha2 = !aUsedModPng || modHasAnyAlpha(alphaPath2);
+		if (allowAlpha1 && FastFileExists(alphaPath1))
+			anAlphaImage.reset(GetImage(alphaPath1, false));
+		if (!anAlphaImage && allowAlpha2 && FastFileExists(alphaPath2))
+			anAlphaImage.reset(GetImage(alphaPath2, false));
+#else
 		if (FastFileExists(alphaPath1))
 			anAlphaImage.reset(GetImage(alphaPath1, false));
 
 		if (!anAlphaImage)
 		{
-			const std::string alphaPath2 = theFilename + "_";
 			if (FastFileExists(alphaPath2))
 				anAlphaImage.reset(GetImage(alphaPath2, false));
 		}
+#endif
 	}
 
 	// Compose alpha channel with image

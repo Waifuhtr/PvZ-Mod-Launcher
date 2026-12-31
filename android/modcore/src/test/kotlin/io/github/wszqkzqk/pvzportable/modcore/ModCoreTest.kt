@@ -252,4 +252,77 @@ class ModCoreTest {
             tmp.deleteRecursively()
         }
     }
+
+    @Test
+    fun baseAssetToolsListsReadsPakEntriesAndParsesResourcesAlphaMap() {
+        val tmp = Files.createTempDirectory("pvz_pak_read").toFile()
+        try {
+            val pakEntries = linkedMapOf(
+                "reanim\\SelectorScreen_Adventure_button.png" to "PNG_ADVENTURE".toByteArray(),
+                "images\\SelectorScreen_Options1.jpg" to "JPG_OPTIONS".toByteArray(),
+                "images\\SelectorScreen_Options1_.png" to "MASK_OPTIONS".toByteArray(),
+                "images\\SelectorScreen_Cloud1.png" to "CLOUD_BG".toByteArray(),
+                "images\\ZombieNote1.jpg" to "NOTE_1".toByteArray(),
+                "properties\\resources.xml" to """
+                    <ResourceManifest>
+                      <Resources id="Init">
+                        <SetDefaults path="images" idprefix="IMAGE_"/>
+                        <Image id="SELECTORSCREEN_OPTIONS1" path="SelectorScreen_Options1" alphaimage="SelectorScreen_Options1_"/>
+                        <SetDefaults path="reanim" idprefix="IMAGE_REANIM_"/>
+                        <Image id="SELECTORSCREEN_ADVENTURE_BUTTON" path="SelectorScreen_Adventure_button"/>
+                      </Resources>
+                    </ResourceManifest>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+
+            // Build synthetic XOR-0xF7 PopCap PAK
+            val plain = ByteArrayOutputStream()
+            plain.write(byteArrayOf(0xC0.toByte(), 0x4A, 0xC0.toByte(), 0xBA.toByte(), 0, 0, 0, 0))
+            for ((name, bytes) in pakEntries) {
+                val nameBytes = name.toByteArray(Charsets.UTF_8)
+                plain.write(0) // flags
+                plain.write(nameBytes.size)
+                plain.write(nameBytes)
+                val szBuf = java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(bytes.size).array()
+                plain.write(szBuf)
+                plain.write(ByteArray(8)) // timestamp
+            }
+            plain.write(0x80) // end of directory table
+            for ((_, bytes) in pakEntries) {
+                plain.write(bytes)
+            }
+            val xorBytes = plain.toByteArray().map { (it.toInt() xor 0xF7).toByte() }.toByteArray()
+            val pakFile = File(tmp, "main.pak").apply { writeBytes(xorBytes) }
+
+            val listed = BaseAssetTools.listPakEntries(pakFile)
+            assertEquals(6, listed.size)
+            assertEquals("reanim/SelectorScreen_Adventure_button.png", listed[0].originalPath)
+            assertEquals("reanim/selectorscreen_adventure_button.png", listed[0].normalizedPath)
+
+            val filteredMain = BaseAssetTools.readPakEntries(pakFile) {
+                BaseAssetTools.isEditableUiAssetPath(it.normalizedPath, UiAssetExportScope.MAIN_MENU_AND_BANNERS)
+            }
+            assertEquals(3, filteredMain.size)
+            assertEquals("PNG_ADVENTURE", String(filteredMain["reanim/selectorscreen_adventure_button.png"]!!.second))
+            assertEquals("JPG_OPTIONS", String(filteredMain["images/selectorscreen_options1.jpg"]!!.second))
+            assertEquals("MASK_OPTIONS", String(filteredMain["images/selectorscreen_options1_.png"]!!.second))
+            assertFalse(filteredMain.containsKey("images/selectorscreen_cloud1.png"))
+            assertFalse(filteredMain.containsKey("images/zombienote1.jpg"))
+
+            val filteredAll = BaseAssetTools.readPakEntries(pakFile) {
+                BaseAssetTools.isEditableUiAssetPath(it.normalizedPath, UiAssetExportScope.ALL_UI_AND_NOTES)
+            }
+            assertEquals(5, filteredAll.size)
+            assertTrue(filteredAll.containsKey("images/selectorscreen_cloud1.png"))
+            assertTrue(filteredAll.containsKey("images/zombienote1.jpg"))
+
+            val xmlBytes = BaseAssetTools.readPakEntries(pakFile) {
+                it.normalizedPath == "properties/resources.xml"
+            }.values.first().second
+            val alphaMap = BaseAssetTools.parseResourcesAlphaMap(String(xmlBytes, Charsets.UTF_8))
+            assertEquals("images/selectorscreen_options1_", alphaMap["images/selectorscreen_options1"])
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
 }

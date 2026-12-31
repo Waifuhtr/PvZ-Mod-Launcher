@@ -29,6 +29,7 @@
 #ifdef PVZP_MODDING
 #include "../Modding/EventBus.h"
 #include "../Modding/ModRegistry.h"
+#include "../Modding/ModVfs.h"
 #include "../Modding/StatusEffectEngine.h"
 namespace PvzMod { void SetCurrentDrawGraphics(Sexy::Graphics* g) noexcept; }
 #endif
@@ -5379,11 +5380,19 @@ void Board::NextWaveComing()
 		if (!IsSurvivalStageWithRepick() && mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_LAST_STAND && !mApp->IsContinuousChallenge())
 		{
 #ifdef PVZP_MODDING
-			if (auto aTrFinal = PvzpStringTryTranslate("[BANNER_FINAL_WAVE]"); aTrFinal && !aTrFinal->empty())
+			bool aUsedTextBanner = false;
+			const bool aHasModFinalWaveGraphic =
+				PvzMod::ModVfs::Instance().IsModded("images/FinalWave.png") ||
+				PvzMod::ModVfs::Instance().IsModded("reanim/FinalWave.png");
+			if (!aHasModFinalWaveGraphic)
 			{
-				DisplayAdviceAgain("[BANNER_FINAL_WAVE]", MessageStyle::MESSAGE_STYLE_HUGE_WAVE, AdviceType::ADVICE_NONE);
+				if (auto aTrFinal = PvzpStringTryTranslate("[BANNER_FINAL_WAVE]"); aTrFinal && !aTrFinal->empty())
+				{
+					DisplayAdviceAgain("[BANNER_FINAL_WAVE]", MessageStyle::MESSAGE_STYLE_HUGE_WAVE, AdviceType::ADVICE_NONE);
+					aUsedTextBanner = true;
+				}
 			}
-			else
+			if (!aUsedTextBanner)
 #endif
 			mApp->AddReanimation(0, 30, MakeRenderOrder(RenderLayer::RENDER_LAYER_ABOVE_UI, 0, 0), ReanimationType::REANIM_FINAL_WAVE);
 			mFinalWaveSoundCounter = 60;

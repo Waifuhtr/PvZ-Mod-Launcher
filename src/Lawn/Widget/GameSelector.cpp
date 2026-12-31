@@ -51,6 +51,7 @@
 #include "graphics/MemoryImage.h"
 #ifdef PVZP_MODDING
 #include "../../Modding/ModAssetCache.h"
+#include "../../Modding/ModVfs.h"
 #include <cmath>
 #endif
 
@@ -694,31 +695,50 @@ void GameSelector::DrawOverlay(Graphics* g)
 				}
 			};
 
-			// 4 Main Gravestone Buttons (drawn BEFORE Adventure level numbers so level badge stays on top!)
+			auto isAssetModded = [](std::string_view p1, std::string_view p2 = {}) -> bool {
+				auto& vfs = PvzMod::ModVfs::Instance();
+				if (!p1.empty() && vfs.IsModded(p1)) return true;
+				if (!p2.empty() && vfs.IsModded(p2)) return true;
+				return false;
+			};
+
+			// 4 Main Gravestone Buttons (auto-skipped whenever the user provides custom localized PNG textures!)
 			if (mShowStartButton)
-				drawStonePlaque(mAdventureButton, "[SELECTOR_START_ADVENTURE]", false, 0.20f, 0.78f, 1.05f);
+			{
+				if (!isAssetModded("reanim/SelectorScreen_StartAdventure_button1.png", "reanim/SelectorScreen_StartAdventure_button.png"))
+					drawStonePlaque(mAdventureButton, "[SELECTOR_START_ADVENTURE]", false, 0.20f, 0.78f, 1.05f);
+			}
 			else
-				drawStonePlaque(mAdventureButton, "[SELECTOR_ADVENTURE]", false, 0.36f, 0.88f, 1.05f);
-			drawStonePlaque(mMinigameButton, "[SELECTOR_MINIGAMES]", mMinigamesLocked, 0.22f, 0.78f, 0.96f);
-			drawStonePlaque(mPuzzleButton, "[SELECTOR_PUZZLE]", mPuzzleLocked, 0.22f, 0.78f, 0.96f);
-			drawStonePlaque(mSurvivalButton, "[SELECTOR_SURVIVAL]", mSurvivalLocked, 0.22f, 0.78f, 0.92f);
+			{
+				if (!isAssetModded("reanim/SelectorScreen_Adventure_button.png", "reanim/SelectorScreen_Adventure_highlight.png"))
+					drawStonePlaque(mAdventureButton, "[SELECTOR_ADVENTURE]", false, 0.36f, 0.88f, 1.05f);
+			}
+			if (!isAssetModded("reanim/SelectorScreen_Survival_button.png", "reanim/SelectorScreen_Survival_highlight.png"))
+				drawStonePlaque(mMinigameButton, "[SELECTOR_MINIGAMES]", mMinigamesLocked, 0.22f, 0.78f, 0.96f);
+			if (!isAssetModded("reanim/SelectorScreen_Challenges_button.png", "reanim/SelectorScreen_Challenges_highlight.png"))
+				drawStonePlaque(mPuzzleButton, "[SELECTOR_PUZZLE]", mPuzzleLocked, 0.22f, 0.78f, 0.96f);
+			if (!isAssetModded("reanim/SelectorScreen_Vasebreaker_button.png", "reanim/SelectorScreen_Vasebreaker_highlight.png"))
+				drawStonePlaque(mSurvivalButton, "[SELECTOR_SURVIVAL]", mSurvivalLocked, 0.22f, 0.78f, 0.92f);
 
 			// Bottom-right Options / Help / Quit buttons
-			if (mOptionsButton && mOptionsButton->mVisible && !mOptionsButton->mBtnNoDraw)
+			if (mOptionsButton && mOptionsButton->mVisible && !mOptionsButton->mBtnNoDraw &&
+				!isAssetModded("images/SelectorScreen_Options1.png", "images/SelectorScreen_Options1.jpg"))
 			{
 				const bool hi = mOptionsButton->mIsOver || mOptionsButton->mIsDown;
 				drawBadge(mOptionsButton->mX - 4, mOptionsButton->mY + 20, 82, 22, "[SELECTOR_OPTIONS]",
 					hi ? Color(68, 96, 54, 245) : Color(52, 62, 54, 242), Color(28, 34, 28, 250),
 					hi ? Color(255, 250, 170) : Color(236, 240, 228));
 			}
-			if (mHelpButton && mHelpButton->mVisible && !mHelpButton->mBtnNoDraw)
+			if (mHelpButton && mHelpButton->mVisible && !mHelpButton->mBtnNoDraw &&
+				!isAssetModded("images/SelectorScreen_Help1.png", "images/SelectorScreen_Help1.jpg"))
 			{
 				const bool hi = mHelpButton->mIsOver || mHelpButton->mIsDown;
 				drawBadge(mHelpButton->mX - 8, mHelpButton->mY + 34, 68, 21, "[SELECTOR_HELP]",
 					hi ? Color(68, 96, 54, 245) : Color(52, 62, 54, 242), Color(28, 34, 28, 250),
 					hi ? Color(255, 250, 170) : Color(236, 240, 228));
 			}
-			if (mQuitButton && mQuitButton->mVisible && !mQuitButton->mBtnNoDraw)
+			if (mQuitButton && mQuitButton->mVisible && !mQuitButton->mBtnNoDraw &&
+				!isAssetModded("images/SelectorScreen_Quit1.png", "images/SelectorScreen_Quit1.jpg"))
 			{
 				const bool hi = mQuitButton->mIsOver || mQuitButton->mIsDown;
 				drawBadge(mQuitButton->mX - 4, mQuitButton->mY + 12, 64, 21, "[SELECTOR_QUIT]",
@@ -729,12 +749,16 @@ void GameSelector::DrawOverlay(Graphics* g)
 			// Top-left Wood Sign ("Welcome back" + "Change user")
 			if (mSelectorState != SelectorAnimState::SELECTOR_OPEN && mSelectorState != SelectorAnimState::SELECTOR_NEW_USER)
 			{
-				if (auto aWelOpt = PvzpStringTryTranslate("[SELECTOR_WELCOME_BACK]"); aWelOpt && !aWelOpt->empty())
+				if (!isAssetModded("reanim/SelectorScreen_WoodSign1.png", "reanim/SelectorScreen_WoodSign1.jpg"))
 				{
-					drawBadge(62, 52, 216, 23, "[SELECTOR_WELCOME_BACK]",
-						Color(94, 54, 24, 248), Color(48, 26, 10, 250), Color(255, 236, 170));
+					if (auto aWelOpt = PvzpStringTryTranslate("[SELECTOR_WELCOME_BACK]"); aWelOpt && !aWelOpt->empty())
+					{
+						drawBadge(62, 52, 216, 23, "[SELECTOR_WELCOME_BACK]",
+							Color(94, 54, 24, 248), Color(48, 26, 10, 250), Color(255, 236, 170));
+					}
 				}
-				if (mChangeUserButton && mChangeUserButton->mVisible)
+				if (mChangeUserButton && mChangeUserButton->mVisible &&
+					!isAssetModded("reanim/SelectorScreen_WoodSign2.png", "reanim/SelectorScreen_WoodSign2_press.png"))
 				{
 					const bool hi = mChangeUserButton->mIsOver || mChangeUserButton->mIsDown;
 					drawBadge(mChangeUserButton->mX + 12, mChangeUserButton->mY + 4, 212, 22, "[SELECTOR_CHANGE_USER]",
@@ -744,16 +768,17 @@ void GameSelector::DrawOverlay(Graphics* g)
 			}
 
 			// Optional Garden / Almanac / Shop / Achievements badges
-			if (mAlmanacButton && mAlmanacButton->mVisible)
+			if (mAlmanacButton && mAlmanacButton->mVisible && !isAssetModded("images/SelectorScreen_Almanac.png"))
 				drawBadge(mAlmanacButton->mX + 4, mAlmanacButton->mY + mAlmanacButton->mHeight - 16, 78, 19, "[ALMANAC_BUTTON]",
 					Color(72, 46, 26, 238), Color(210, 175, 95, 240), Color(255, 245, 195));
-			if (mStoreButton && mStoreButton->mVisible)
+			if (mStoreButton && mStoreButton->mVisible && !isAssetModded("images/SelectorScreen_Store.png"))
 				drawBadge(mStoreButton->mX + 6, mStoreButton->mY + mStoreButton->mHeight - 16, 76, 19, "[SHOP_BUTTON]",
 					Color(56, 48, 34, 238), Color(220, 195, 115, 240), Color(255, 245, 195));
-			if (mZenGardenButton && mZenGardenButton->mVisible)
+			if (mZenGardenButton && mZenGardenButton->mVisible && !isAssetModded("images/SelectorScreen_ZenGarden.png"))
 				drawBadge(mZenGardenButton->mX + 16, mZenGardenButton->mY + mZenGardenButton->mHeight - 18, 96, 19, "[ZEN_GARDEN]",
 					Color(36, 78, 42, 238), Color(165, 230, 140, 240), Color(235, 255, 220));
-			if (mAchievementsButton && mAchievementsButton->mVisible && !mAchievementsButton->mBtnNoDraw)
+			if (mAchievementsButton && mAchievementsButton->mVisible && !mAchievementsButton->mBtnNoDraw &&
+				!isAssetModded("images/SelectorScreen_Achievements_pedestal.png"))
 				drawBadge(mAchievementsButton->mX + 6, mAchievementsButton->mY + mAchievementsButton->mHeight - 18, 96, 19, "[ACHIEVEMENTS_TITLE]",
 					Color(58, 62, 68, 238), Color(195, 200, 208, 240), Color(245, 245, 235));
 		}

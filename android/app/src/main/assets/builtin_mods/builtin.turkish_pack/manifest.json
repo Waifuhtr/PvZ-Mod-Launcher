@@ -3,7 +3,7 @@
   "UniqueID": "builtin.turkish_pack",
   "Name": "Tam Türkçe PvZ Yaması",
   "Author": "PvZ-SMAPI",
-  "Version": "1.1.0",
+  "Version": "1.2.0",
   "MinimumApiVersion": "1.0.0",
   "Description": "Ana menü mezar taşları, ahşap tabela, Hazır-Nişan-Dik / Son Dalga banner'ları, 20 Başarım, Çılgın Dave'in Dükkanı & diyalogları, 49+ bitki ve 26+ zombi Almanağı dahil tüm PvZ'yi Türkçeye çevirir!",
   "EntryLua": "main.lua",
