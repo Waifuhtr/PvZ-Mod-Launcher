@@ -77,9 +77,12 @@ struct PlantStatsRecord
 	std::string reanimBase;                                      // Vanilla plant key for skeletal .reanim rig (e.g. "peashooter", "sunflower")
 	int32_t reanimBaseSeed = -1;                                 // Resolved vanilla SeedType matching reanimBase
 	std::unordered_map<std::string, std::string> reanimParts;    // Original part/track name -> VFS PNG path (or "" / "hidden" to hide)
-	uint32_t ambientDripColor = 0u;                              // 0 = disabled; RGBA hex (0xRRGGBBAA) for live melting/dripping FX
+	std::unordered_map<std::string, std::string> reanimShootParts; // Optional part overrides active while firing (e.g. roaring open monster jaw)
+	uint32_t ambientDripColor = 0u;                              // 0 = disabled; ARGB hex (0xAARRGGBB) for live melting/dripping FX
+	uint32_t muzzleSplashColor = 0u;                             // 0 = disabled; ARGB hex for colored acid/energy burst at mouth on fire
+	float shootShake = 0.0f;                                     // Optional recoil/roar shake amplitude (px) while firing
 
-	bool UsesModReanim() const noexcept { return !reanimBase.empty() || !reanimParts.empty(); }
+	bool UsesModReanim() const noexcept { return !reanimBase.empty() || !reanimParts.empty() || !reanimShootParts.empty(); }
 };
 
 struct ZombieStatsRecord

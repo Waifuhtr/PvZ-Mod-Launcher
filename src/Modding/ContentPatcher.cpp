@@ -424,8 +424,22 @@ void ContentPatcher::ApplyEditData(const ParsedPatch& patch, const PatchContext&
 						rec.reanimParts[partKey] = "";
 				}
 			}
+			if (obj.contains("reanimShootParts") && obj["reanimShootParts"].is_object())
+			{
+				for (auto& [partKey, partVal] : obj["reanimShootParts"].items())
+				{
+					if (partVal.is_string())
+						rec.reanimShootParts[partKey] = SubstituteTokens(partVal.get<std::string>(), ctx, patch.modConfig);
+					else if (partVal.is_null() || (partVal.is_boolean() && !partVal.get<bool>()))
+						rec.reanimShootParts[partKey] = "";
+				}
+			}
 			if (obj.contains("ambientDripColor"))
 				rec.ambientDripColor = ParseColorArgb(obj["ambientDripColor"], 0u);
+			if (obj.contains("muzzleSplashColor"))
+				rec.muzzleSplashColor = ParseColorArgb(obj["muzzleSplashColor"], 0u);
+			if (obj.contains("shootShake"))
+				rec.shootShake = obj["shootShake"].get<float>();
 			if (obj.contains("projectile"))
 			{
 				std::string pKey = obj["projectile"].get<std::string>();

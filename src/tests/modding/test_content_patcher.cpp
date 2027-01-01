@@ -410,10 +410,15 @@ TEST(ContentPatcherTest, ReanimPartsAmbientDripSplatAndStatusTintParseCorrectly)
 							"projectile": "acid_glob",
 							"reanimBase": "peashooter",
 							"ambientDripColor": "#9CF51D",
+							"muzzleSplashColor": "#6EFF14",
+							"shootShake": 1.4,
 							"reanimParts": {
 								"PeaShooter_Head": "assets/parts/acid_head.png",
 								"PeaShooter_mouth": "assets/parts/acid_mouth.png",
 								"PeaShooter_headleaf_tip_top": "hidden"
+							},
+							"reanimShootParts": {
+								"PeaShooter_mouth": "assets/parts/acid_mouth_roar.png"
 							}
 						}
 					}
@@ -452,7 +457,11 @@ TEST(ContentPatcherTest, ReanimPartsAmbientDripSplatAndStatusTintParseCorrectly)
 	EXPECT_EQ(plant->reanimBase, "peashooter");
 	EXPECT_EQ(plant->reanimBaseSeed, 0);
 	EXPECT_EQ(plant->ambientDripColor, 0xFF9CF51Du);
+	EXPECT_EQ(plant->muzzleSplashColor, 0xFF6EFF14u);
+	EXPECT_FLOAT_EQ(plant->shootShake, 1.4f);
 	EXPECT_EQ(plant->reanimParts.size(), 3u);
+	EXPECT_EQ(plant->reanimShootParts.size(), 1u);
+	EXPECT_EQ(plant->reanimShootParts.at("PeaShooter_mouth"), "assets/parts/acid_mouth_roar.png");
 	EXPECT_EQ(plant->reanimParts.at("PeaShooter_Head"), "assets/parts/acid_head.png");
 	EXPECT_EQ(plant->reanimParts.at("PeaShooter_headleaf_tip_top"), "hidden");
 

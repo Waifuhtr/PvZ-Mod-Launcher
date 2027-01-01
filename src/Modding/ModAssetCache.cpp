@@ -126,83 +126,106 @@ Sexy::MemoryImage* ModAssetCache::GetSoftCircleImage()
 
 void ModAssetCache::ApplyReanimParts(Reanimation* reanim, const PlantStatsRecord& rec)
 {
-	if (!reanim || rec.reanimParts.empty())
+	if (!reanim || (rec.reanimParts.empty() && rec.reanimShootParts.empty()))
 		return;
 
-	auto toLowerAscii = [](std::string_view sv) {
-		std::string out;
-		out.reserve(sv.size());
-		for (char c : sv)
-			out.push_back((c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c);
-		return out;
-	};
-	auto toUpperAscii = [](std::string_view sv) {
-		std::string out;
-		out.reserve(sv.size());
-		for (char c : sv)
-			out.push_back((c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c);
-		return out;
-	};
+	reanim->ClearModImageOverrides();
+	auto applyMap = [this, reanim](const std::unordered_map<std::string, std::string>& partMap) {
+		auto toLowerAscii = [](std::string_view sv) {
+			std::string out;
+			out.reserve(sv.size());
+			for (char c : sv)
+				out.push_back((c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c);
+			return out;
+		};
+		auto toUpperAscii = [](std::string_view sv) {
+			std::string out;
+			out.reserve(sv.size());
+			for (char c : sv)
+				out.push_back((c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c);
+			return out;
+		};
 
-	for (const auto& [rawKey, rawPath] : rec.reanimParts)
-	{
-		if (rawKey.empty()) continue;
-		std::string lowPath = toLowerAscii(rawPath);
-		bool hidePart = lowPath.empty() || lowPath == "hidden" || lowPath == "none";
-		Sexy::MemoryImage* modImg = hidePart ? nullptr : GetOrLoadImage(rawPath);
-		if (!hidePart && !modImg)
-			continue;
+		for (const auto& [rawKey, rawPath] : partMap)
+		{
+			if (rawKey.empty()) continue;
+			std::string lowPath = toLowerAscii(rawPath);
+			bool hidePart = lowPath.empty() || lowPath == "hidden" || lowPath == "none";
+			Sexy::MemoryImage* modImg = hidePart ? nullptr : GetOrLoadImage(rawPath);
+			if (!hidePart && !modImg)
+				continue;
 
-		// Normalize part key (allow "PeaShooter_Head", "PeaShooter_Head.png", "assets/reanim/PeaShooter_Head.png", or "IMAGE_REANIM_PEASHOOTER_HEAD")
-		std::string cleanKey = rawKey;
-		if (auto slash = cleanKey.find_last_of("/\\"); slash != std::string::npos)
-			cleanKey = cleanKey.substr(slash + 1);
-		if (cleanKey.size() > 4 && toLowerAscii(cleanKey.substr(cleanKey.size() - 4)) == ".png")
-			cleanKey.resize(cleanKey.size() - 4);
+			std::string cleanKey = rawKey;
+			if (auto slash = cleanKey.find_last_of("/\\"); slash != std::string::npos)
+				cleanKey = cleanKey.substr(slash + 1);
+			if (cleanKey.size() > 4 && toLowerAscii(cleanKey.substr(cleanKey.size() - 4)) == ".png")
+				cleanKey.resize(cleanKey.size() - 4);
 
-		std::string upperKey = toUpperAscii(cleanKey);
-		Sexy::Image* origImg = nullptr;
-		std::vector<std::string> candidates;
-		if (upperKey.rfind("IMAGE_", 0) == 0)
-		{
-			candidates.push_back(upperKey);
-		}
-		else
-		{
-			candidates.push_back("IMAGE_REANIM_" + upperKey);
-			candidates.push_back("IMAGE_" + upperKey);
-		}
-		for (const auto& resId : candidates)
-		{
-			Sexy::Image* candidateImg = nullptr;
-			if (DefinitionLoadImage(&candidateImg, resId) && candidateImg != nullptr)
+			std::string upperKey = toUpperAscii(cleanKey);
+			Sexy::Image* origImg = nullptr;
+			std::vector<std::string> candidates;
+			if (upperKey.rfind("IMAGE_", 0) == 0)
 			{
-				origImg = candidateImg;
-				break;
+				candidates.push_back(upperKey);
+			}
+			else
+			{
+				candidates.push_back("IMAGE_REANIM_" + upperKey);
+				candidates.push_back("IMAGE_" + upperKey);
+			}
+			for (const auto& resId : candidates)
+			{
+				Sexy::Image* candidateImg = nullptr;
+				if (DefinitionLoadImage(&candidateImg, resId) && candidateImg != nullptr)
+				{
+					origImg = candidateImg;
+					break;
+				}
+			}
+
+			if (origImg != nullptr)
+			{
+				reanim->SetModImageOverride(origImg, modImg);
+			}
+
+			if (reanim->TrackExists(rawKey.c_str()))
+			{
+				if (hidePart)
+					reanim->AssignRenderGroupToTrack(rawKey.c_str(), RENDER_GROUP_HIDDEN);
+				else
+				{
+					reanim->AssignRenderGroupToTrack(rawKey.c_str(), RENDER_GROUP_NORMAL);
+					if (origImg == nullptr)
+						reanim->SetModTrackImageOverride(rawKey.c_str(), modImg, true);
+				}
+			}
+			else if (cleanKey != rawKey && reanim->TrackExists(cleanKey.c_str()))
+			{
+				if (hidePart)
+					reanim->AssignRenderGroupToTrack(cleanKey.c_str(), RENDER_GROUP_HIDDEN);
+				else
+				{
+					reanim->AssignRenderGroupToTrack(cleanKey.c_str(), RENDER_GROUP_NORMAL);
+					if (origImg == nullptr)
+						reanim->SetModTrackImageOverride(cleanKey.c_str(), modImg, true);
+				}
 			}
 		}
+	};
 
-		if (origImg != nullptr)
-		{
-			reanim->SetModImageOverride(origImg, modImg);
-		}
+	applyMap(rec.reanimParts);
+}
 
-		// Also support direct track-name overrides or track hiding
-		if (reanim->TrackExists(rawKey.c_str()))
-		{
-			if (hidePart)
-				reanim->AssignRenderGroupToTrack(rawKey.c_str(), RENDER_GROUP_HIDDEN);
-			else if (origImg == nullptr)
-				reanim->SetModTrackImageOverride(rawKey.c_str(), modImg, true);
-		}
-		else if (cleanKey != rawKey && reanim->TrackExists(cleanKey.c_str()))
-		{
-			if (hidePart)
-				reanim->AssignRenderGroupToTrack(cleanKey.c_str(), RENDER_GROUP_HIDDEN);
-			else if (origImg == nullptr)
-				reanim->SetModTrackImageOverride(cleanKey.c_str(), modImg, true);
-		}
-	}
+void ModAssetCache::ApplyReanimShootParts(Reanimation* reanim, const PlantStatsRecord& rec)
+{
+	if (!reanim || rec.reanimShootParts.empty())
+		return;
+
+	// Build merged map (base reanimParts overlaid with reanimShootParts) and apply cleanly
+	PlantStatsRecord merged = rec;
+	for (const auto& [k, v] : rec.reanimShootParts)
+		merged.reanimParts[k] = v;
+	ApplyReanimParts(reanim, merged);
 }
 
 void ModAssetCache::DrawAmbientDrips(

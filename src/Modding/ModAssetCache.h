@@ -45,6 +45,9 @@ public:
 	// Applies PlantStatsRecord::reanimParts overrides (both original part-image and track matches) to a Reanimation
 	void ApplyReanimParts(Reanimation* reanim, const PlantStatsRecord& rec);
 
+	// Applies base reanimParts layered with PlantStatsRecord::reanimShootParts while firing (e.g. open monster roar jaw)
+	void ApplyReanimShootParts(Reanimation* reanim, const PlantStatsRecord& rec);
+
 	// Renders smooth live melting/dripping droplets for plants with ambientDripColor
 	void DrawAmbientDrips(
 		Sexy::Graphics* g,

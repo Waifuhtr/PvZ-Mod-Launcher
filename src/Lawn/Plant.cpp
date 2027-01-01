@@ -824,13 +824,24 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
 		aHeadReanim->mAnimRate = 35.0f;
 		aHeadReanim->SetFramesForLayer("anim_shooting");
 
+		SeedType aShootRigSeed = mSeedType;
+#ifdef PVZP_MODDING
+		if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
+			aModPlant && aModPlant->UsesModReanim())
+		{
+			if (aModPlant->reanimBaseSeed >= 0 && aModPlant->reanimBaseSeed < static_cast<int32_t>(SeedType::NUM_SEED_TYPES))
+				aShootRigSeed = static_cast<SeedType>(aModPlant->reanimBaseSeed);
+			if (!aModPlant->reanimShootParts.empty())
+				PvzMod::ModAssetCache::Instance().ApplyReanimShootParts(aHeadReanim, *aModPlant);
+		}
+#endif
 		mShootingCounter = 35;
-		if (mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_SPLITPEA || mSeedType == SeedType::SEED_LEFTPEATER)
+		if (aShootRigSeed == SeedType::SEED_REPEATER || aShootRigSeed == SeedType::SEED_SPLITPEA || aShootRigSeed == SeedType::SEED_LEFTPEATER)
 		{
 			aHeadReanim->mAnimRate = 45.0f;
 			mShootingCounter = 26;
 		}
-		else if (mSeedType == SeedType::SEED_GATLINGPEA)
+		else if (aShootRigSeed == SeedType::SEED_GATLINGPEA)
 		{
 			aHeadReanim->mAnimRate = 38.0f;
 			mShootingCounter = 100;
@@ -1054,11 +1065,20 @@ void Plant::UpdateShooter()
 	}
 	if (mLaunchCounter == 25)
 	{
-		if (mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_LEFTPEATER)
+		SeedType aMultiShotSeed = mSeedType;
+#ifdef PVZP_MODDING
+		if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
+			aModPlant && aModPlant->UsesModReanim() &&
+			aModPlant->reanimBaseSeed >= 0 && aModPlant->reanimBaseSeed < static_cast<int32_t>(SeedType::NUM_SEED_TYPES))
+		{
+			aMultiShotSeed = static_cast<SeedType>(aModPlant->reanimBaseSeed);
+		}
+#endif
+		if (aMultiShotSeed == SeedType::SEED_REPEATER || aMultiShotSeed == SeedType::SEED_LEFTPEATER)
 		{
 			FindTargetAndFire(mRow, PlantWeapon::WEAPON_PRIMARY);
 		}
-		else if (mSeedType == SeedType::SEED_SPLITPEA)
+		else if (aMultiShotSeed == SeedType::SEED_SPLITPEA)
 		{
 			FindTargetAndFire(mRow, PlantWeapon::WEAPON_SECONDARY);
 		}
@@ -3316,6 +3336,15 @@ void Plant::UpdateShooting()
 		AddAttachedParticle(mX + 85, mY + 31, aRenderPosition, ParticleEffect::PARTICLE_FUMECLOUD);
 	}
 
+	SeedType aShootingRigSeed = mSeedType;
+#ifdef PVZP_MODDING
+	const PvzMod::PlantStatsRecord* aModShootPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
+	if (aModShootPlant && aModShootPlant->UsesModReanim() &&
+		aModShootPlant->reanimBaseSeed >= 0 && aModShootPlant->reanimBaseSeed < static_cast<int32_t>(SeedType::NUM_SEED_TYPES))
+	{
+		aShootingRigSeed = static_cast<SeedType>(aModShootPlant->reanimBaseSeed);
+	}
+#endif
 	if (mSeedType == SeedType::SEED_GLOOMSHROOM)
 	{
 		if (mShootingCounter == 136 || mShootingCounter == 108 || mShootingCounter == 80 || mShootingCounter == 52)
@@ -3328,7 +3357,7 @@ void Plant::UpdateShooting()
 			Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
 		}
 	}
-	else if (mSeedType == SeedType::SEED_GATLINGPEA)
+	else if (aShootingRigSeed == SeedType::SEED_GATLINGPEA)
 	{
 		if (mShootingCounter == 18 || mShootingCounter == 35 || mShootingCounter == 51 || mShootingCounter == 68)
 		{
@@ -3496,6 +3525,10 @@ void Plant::UpdateShooting()
 			aHeadReanim->SetFramesForLayer("anim_head_idle");
 			aHeadReanim->mAnimRate = aBodyReanim->mAnimRate;
 			aHeadReanim->mAnimTime = aBodyReanim->mAnimTime;
+#ifdef PVZP_MODDING
+			if (aModShootPlant && !aModShootPlant->reanimShootParts.empty())
+				PvzMod::ModAssetCache::Instance().ApplyReanimParts(aHeadReanim, *aModShootPlant);
+#endif
 			return;
 		}
 	}
@@ -3525,6 +3558,23 @@ void Plant::Animate()
 		mShakeOffsetX = RandRangeFloat(-1.0f, 1.0f);
 		mShakeOffsetY = RandRangeFloat(-1.0f, 1.0f);
 	}
+#ifdef PVZP_MODDING
+	else if (const auto* aModAnimPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
+		aModAnimPlant && aModAnimPlant->shootShake > 0.0f)
+	{
+		if (mShootingCounter > 0)
+		{
+			float s = aModAnimPlant->shootShake;
+			mShakeOffsetX = RandRangeFloat(-s, s);
+			mShakeOffsetY = RandRangeFloat(-s * 0.6f, s * 0.6f);
+		}
+		else
+		{
+			mShakeOffsetX = 0.0f;
+			mShakeOffsetY = 0.0f;
+		}
+	}
+#endif
 
 	if (mRecentlyEatenCountdown > 0)
 	{
@@ -4679,6 +4729,25 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 			Projectile* aProj = mBoard->AddProjectile(aOriginX - b * 18, aOriginY, mRenderOrder - 1, theRow, aCustomProj);
 			if (aProj)
 				aProj->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
+		}
+		if (aModPlant->muzzleSplashColor != 0u)
+		{
+			PvzpParticleSystem* aMuzzle = mApp->AddPvzpParticle(
+				static_cast<float>(aOriginX + 14),
+				static_cast<float>(aOriginY + 8),
+				mRenderOrder + 2,
+				ParticleEffect::PARTICLE_PEA_SPLAT);
+			if (aMuzzle)
+			{
+				uint32_t c = aModPlant->muzzleSplashColor;
+				int a = static_cast<int>((c >> 24) & 0xFF);
+				aMuzzle->OverrideColor(nullptr, Color(
+					static_cast<int>((c >> 16) & 0xFF),
+					static_cast<int>((c >> 8) & 0xFF),
+					static_cast<int>(c & 0xFF),
+					a > 0 ? a : 255));
+				aMuzzle->OverrideScale(nullptr, 1.15f);
+			}
 		}
 		return;
 	}
