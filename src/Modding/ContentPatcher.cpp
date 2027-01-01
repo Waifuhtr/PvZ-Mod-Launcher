@@ -51,7 +51,12 @@ bool ContentPatcher::LoadPackForMod(const ModEntry& mod, const nlohmann::json& m
 	std::string contentFile = mod.manifest.contentFile.empty() ? "content.json" : mod.manifest.contentFile;
 	std::vector<uint8_t> bytes;
 	if (!ModVfs::Instance().ReadModLocalFile(mod.manifest.uniqueId, contentFile, bytes))
+	{
+		if (mod.manifest.contentFile.empty())
+			return true; // Pure Lua / asset mod with no content.json
+		ModLogger::Instance().Error(mod.manifest.uniqueId, "ContentFile not found: " + contentFile);
 		return false;
+	}
 
 	try
 	{

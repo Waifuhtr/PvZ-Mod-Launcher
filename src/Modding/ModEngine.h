@@ -22,6 +22,7 @@ struct ModLaunchOptions
 	std::string profileId = "default";
 	std::string profileDir;
 	std::string logsDir;
+	std::vector<std::string> excludedMods;
 	bool safeMode = false;
 	bool vanillaMode = false;
 	bool showConsoleOverlay = false;

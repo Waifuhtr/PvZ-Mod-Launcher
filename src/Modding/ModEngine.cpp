@@ -77,6 +77,22 @@ bool ModEngine::HandleCmdLineParam(std::string_view paramName, std::string_view 
 		mOptions.showConsoleOverlay = true;
 		return true;
 	}
+	if (paramName == "-excludemods")
+	{
+		std::string raw(paramValue);
+		size_t start = 0;
+		while (start < raw.size())
+		{
+			size_t comma = raw.find(',', start);
+			std::string token = (comma == std::string::npos) ? raw.substr(start) : raw.substr(start, comma - start);
+			std::string norm = NormalizeModId(token);
+			if (!norm.empty())
+				mOptions.excludedMods.push_back(std::move(norm));
+			if (comma == std::string::npos) break;
+			start = comma + 1;
+		}
+		return true;
+	}
 	return false;
 }
 
@@ -263,6 +279,19 @@ void ModEngine::Bootstrap(const std::string& resourceDir, const std::string& app
 	WriteCrashGuard("bootstrap", "SMAPI");
 
 	auto discovered = DiscoverMods(mOptions.modsDir, mProfile);
+	if (!mOptions.excludedMods.empty())
+	{
+		std::unordered_set<std::string> excludedSet(mOptions.excludedMods.begin(), mOptions.excludedMods.end());
+		for (auto& mod : discovered)
+		{
+			if (excludedSet.count(NormalizeModId(mod.manifest.uniqueId)) > 0)
+			{
+				mod.enabled = false;
+				mod.statusReason = "Excluded by pre-launch validation";
+				ModLogger::Instance().Warn("SMAPI", "Pre-launch quarantined mod skipped: " + mod.manifest.uniqueId);
+			}
+		}
+	}
 	auto apiVer = SemVer::Parse(kModApiVersion).value_or(SemVer{1, 0, 0, ""});
 	mResolveReport = ModResolver::Resolve(std::move(discovered), apiVer, mProfile.loadOrder);
 
@@ -309,13 +338,18 @@ void ModEngine::OnStringsLoaded()
 
 	PatchContext ctx{};
 	ctx.language = "tr";
-	for (const auto& mod : mResolveReport.orderedLoaded)
+	for (auto& mod : mResolveReport.orderedLoaded)
 	{
 		WriteCrashGuard("content_patcher", mod.manifest.uniqueId);
 		ctx.loadedModIds[NormalizeModId(mod.manifest.uniqueId)] = true;
 		auto cfg = LoadModConfigWithDefaults(mod, GetModConfigPath(mod.manifest.uniqueId));
 		ContentPatcher::Instance().ApplyI18nForMod(mod, ctx.language);
-		ContentPatcher::Instance().LoadPackForMod(mod, cfg);
+		if (!ContentPatcher::Instance().LoadPackForMod(mod, cfg))
+		{
+			mod.state = ModState::FailedRuntime;
+			mod.statusReason = "content.json load error";
+			ModLogger::Instance().Error("SMAPI", "Quarantined broken content pack for " + mod.manifest.uniqueId);
+		}
 	}
 
 	ContentPatcher::Instance().EvaluateAll(ctx);
@@ -343,11 +377,18 @@ void ModEngine::OnGameLaunched()
 	WriteCrashGuard("lua_init", "LuaVM");
 	LuaRuntime::Instance().Initialize();
 
-	for (const auto& mod : mResolveReport.orderedLoaded)
+	for (auto& mod : mResolveReport.orderedLoaded)
 	{
+		if (mod.state == ModState::FailedRuntime)
+			continue;
 		WriteCrashGuard("lua_load", mod.manifest.uniqueId);
 		auto cfg = LoadModConfigWithDefaults(mod, GetModConfigPath(mod.manifest.uniqueId));
-		LuaRuntime::Instance().LoadModScript(mod, cfg, "tr");
+		if (!LuaRuntime::Instance().LoadModScript(mod, cfg, "tr"))
+		{
+			mod.state = ModState::FailedRuntime;
+			mod.statusReason = "Lua script load error";
+			ModLogger::Instance().Error("SMAPI", "Disabled Lua script after load failure: " + mod.manifest.uniqueId);
+		}
 	}
 
 	WriteCrashGuard("running", "");

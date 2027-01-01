@@ -32,6 +32,7 @@ class PvZPortableActivity : SDLActivity() {
         const val EXTRA_SAFE_MODE = "safe_mode"
         const val EXTRA_VANILLA_MODE = "vanilla_mode"
         const val EXTRA_SHOW_OVERLAY = "show_overlay"
+        const val EXTRA_EXCLUDED_MODS = "excluded_mods"
     }
 
     private var backCallback: OnBackInvokedCallback? = null
@@ -54,6 +55,9 @@ class PvZPortableActivity : SDLActivity() {
         val safeMode = intent?.getBooleanExtra(EXTRA_SAFE_MODE, false) ?: false
         val vanillaMode = intent?.getBooleanExtra(EXTRA_VANILLA_MODE, false) ?: false
         val showOverlay = intent?.getBooleanExtra(EXTRA_SHOW_OVERLAY, true) ?: true
+        val excludedMods = intent?.getStringArrayListExtra(EXTRA_EXCLUDED_MODS)
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
 
         val profileDir = storage.profileDir(profileId).apply { mkdirs() }
         val argsList = mutableListOf(
@@ -64,19 +68,22 @@ class PvZPortableActivity : SDLActivity() {
             "-profiledir=${profileDir.absolutePath}",
             "-modlogsdir=${storage.logsDir.absolutePath}"
         )
+        if (excludedMods.isNotEmpty()) {
+            argsList += "-excludemods=${excludedMods.joinToString(",")}"
+        }
         if (safeMode) argsList += "-safemode"
         if (vanillaMode) argsList += "-vanilla"
         if (showOverlay) argsList += "-modconsole"
         launchArgs = argsList.toTypedArray()
 
-        Log.i(TAG, "Launching PvZ-SMAPI: profile=$profileId safe=$safeMode vanilla=$vanillaMode")
+        Log.i(TAG, "Launching PvZ-SMAPI: profile=$profileId safe=$safeMode vanilla=$vanillaMode excluded=${excludedMods.size}")
 
         super.onCreate(savedInstanceState)
         hideSystemUI()
         setupImeLayoutAdjustment()
 
         if (showOverlay && !vanillaMode && mLayout != null) {
-            val overlay = InGameModOverlay(this)
+            val overlay = InGameModOverlay(this, storage, profileId)
             mLayout.addView(
                 overlay,
                 RelativeLayout.LayoutParams(

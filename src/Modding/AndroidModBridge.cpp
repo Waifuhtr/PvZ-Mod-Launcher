@@ -63,14 +63,44 @@ Java_io_github_wszqkzqk_pvzportable_game_PvzModBridge_nativeGetStatusJson(
 	JNIEnv* env, jclass)
 {
 	const auto& rep = PvzMod::ModEngine::Instance().LastResolveReport();
+	auto stateName = [](PvzMod::ModState s) -> const char* {
+		switch (s)
+		{
+		case PvzMod::ModState::Loaded: return "Loaded";
+		case PvzMod::ModState::Disabled: return "Disabled";
+		case PvzMod::ModState::FailedManifest: return "FailedManifest";
+		case PvzMod::ModState::FailedApiVersion: return "FailedApiVersion";
+		case PvzMod::ModState::FailedDependency: return "FailedDependency";
+		case PvzMod::ModState::FailedConflict: return "FailedConflict";
+		case PvzMod::ModState::FailedCyclic: return "FailedCyclic";
+		case PvzMod::ModState::FailedRuntime: return "FailedRuntime";
+		case PvzMod::ModState::SuspendedByCircuitBreaker: return "Suspended";
+		default: return "Discovered";
+		}
+	};
 	nlohmann::json mods = nlohmann::json::array();
 	for (const auto& m : rep.orderedLoaded)
 	{
 		mods.push_back({
 			{"id", m.manifest.uniqueId},
-			{"name", m.manifest.name},
+			{"name", m.manifest.name.empty() ? m.manifest.uniqueId : m.manifest.name},
 			{"version", m.manifest.version.ToString()},
-			{"state", static_cast<int>(m.state)}
+			{"author", m.manifest.author},
+			{"state", static_cast<int>(m.state)},
+			{"stateName", stateName(m.state)},
+			{"reason", m.statusReason}
+		});
+	}
+	nlohmann::json skipped = nlohmann::json::array();
+	for (const auto& m : rep.skipped)
+	{
+		skipped.push_back({
+			{"id", m.manifest.uniqueId},
+			{"name", m.manifest.name.empty() ? m.manifest.uniqueId : m.manifest.name},
+			{"version", m.manifest.version.ToString()},
+			{"state", static_cast<int>(m.state)},
+			{"stateName", stateName(m.state)},
+			{"reason", m.statusReason}
 		});
 	}
 	auto* bridge = PvzMod::GetActiveGameBridge();
@@ -85,7 +115,8 @@ Java_io_github_wszqkzqk_pvzportable_game_PvzModBridge_nativeGetStatusJson(
 		{"sun", bs.sun},
 		{"wave", bs.currentWave},
 		{"totalWaves", bs.totalWaves},
-		{"mods", mods}
+		{"mods", mods},
+		{"skippedMods", skipped}
 	};
 	std::string s = doc.dump();
 	return env->NewStringUTF(s.c_str());

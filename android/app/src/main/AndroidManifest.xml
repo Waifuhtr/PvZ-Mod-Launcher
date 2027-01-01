@@ -47,6 +47,17 @@
             android:launchMode="singleInstance"
             android:screenOrientation="userLandscape" />
 
+        <!-- FileProvider for sharing single SMAPI logs & diagnostic ZIP bundles -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
     </application>
 
 </manifest>

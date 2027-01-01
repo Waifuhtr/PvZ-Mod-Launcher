@@ -14,4 +14,8 @@ object PvzModBridge {
 
     fun safeGetStatusJson(): String =
         runCatching { nativeGetStatusJson() }.getOrDefault("{}")
+
+    fun safeNotifyConfigUpdated(modId: String, configJson: String) {
+        runCatching { nativeNotifyConfigUpdated(modId, configJson) }
+    }
 }
