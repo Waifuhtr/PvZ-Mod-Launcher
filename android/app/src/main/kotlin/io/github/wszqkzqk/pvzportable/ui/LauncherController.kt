@@ -14,6 +14,7 @@ import io.github.wszqkzqk.pvzportable.game.BaseAssetScanner
 import io.github.wszqkzqk.pvzportable.game.BuiltinModsInstaller
 import io.github.wszqkzqk.pvzportable.game.DetectedAssetSource
 import io.github.wszqkzqk.pvzportable.game.DeviceAssetScanResult
+import io.github.wszqkzqk.pvzportable.game.PvzPakAssetCache
 import io.github.wszqkzqk.pvzportable.game.UiAssetsExporter
 import io.github.wszqkzqk.pvzportable.modcore.AssetConflict
 import io.github.wszqkzqk.pvzportable.modcore.BaseAssetTools
@@ -23,7 +24,6 @@ import io.github.wszqkzqk.pvzportable.modcore.DependencyResolver
 import io.github.wszqkzqk.pvzportable.modcore.InstalledMod
 import io.github.wszqkzqk.pvzportable.modcore.LogExportTools
 import io.github.wszqkzqk.pvzportable.modcore.LogShareMetadata
-import io.github.wszqkzqk.pvzportable.modcore.ModPreflightValidator
 import io.github.wszqkzqk.pvzportable.modcore.ModProfile
 import io.github.wszqkzqk.pvzportable.modcore.ModStorageManager
 import io.github.wszqkzqk.pvzportable.modcore.ModUrlDownloader
@@ -34,7 +34,6 @@ import io.github.wszqkzqk.pvzportable.modcore.UiAssetExportScope
 import io.github.wszqkzqk.pvzportable.modcore.V4SaveSummary
 import io.github.wszqkzqk.pvzportable.modcore.normalizeModId
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import java.io.BufferedOutputStream
@@ -64,7 +63,7 @@ class LauncherController(private val context: Context) {
     var saveSummaries by mutableStateOf<List<V4SaveSummary>>(emptyList())
     var showInGameOverlay by mutableStateOf(true)
     var lastScanResult by mutableStateOf<DeviceAssetScanResult?>(null)
-    var preflightState by mutableStateOf(LaunchPreflightUiState())
+    var pakAssetsVersion by mutableStateOf(0)
 
     fun initAndRefresh() {
         storage.ensureLayout()
@@ -75,6 +74,9 @@ class LauncherController(private val context: Context) {
     fun refreshAll(selectedProfileId: String? = null) {
         storage.ensureLayout()
         hasBaseAssets = BaseAssetTools.hasValidBaseAssets(storage.baseDir)
+        if (hasBaseAssets && PvzPakAssetCache.ensureLoaded(storage.baseDir)) {
+            pakAssetsVersion++
+        }
         profiles = storage.listProfiles()
         val targetId = selectedProfileId ?: activeProfile.profileId
         activeProfile = profiles.firstOrNull { it.profileId == targetId }
@@ -124,110 +126,6 @@ class LauncherController(private val context: Context) {
         val updated = activeProfile.copy(enabledMods = currentEnabled)
         storage.saveProfile(updated)
         refreshAll(updated.profileId)
-    }
-
-    suspend fun startPreflightAndLaunch(
-        safeMode: Boolean,
-        vanillaMode: Boolean,
-        onLaunchReady: (safeMode: Boolean, vanillaMode: Boolean, excludedModIds: List<String>) -> Unit
-    ) {
-        if (vanillaMode || safeMode || activeProfile.vanillaMode || activeProfile.safeMode) {
-            preflightState = LaunchPreflightUiState(
-                active = true,
-                running = true,
-                percent = 30,
-                stageTitle = if (vanillaMode || activeProfile.vanillaMode) "Saf Vanilya başlatılıyor..." else "Güvenli Mod başlatılıyor...",
-                logs = listOf("[SMAPI] Temel oyun dosyaları doğrulanıyor...")
-            )
-            val baseOk = withContext(Dispatchers.IO) { BaseAssetTools.hasValidBaseAssets(storage.baseDir) }
-            if (!baseOk) {
-                preflightState = preflightState.copy(
-                    running = false,
-                    percent = 100,
-                    stageTitle = "Temel oyun dosyaları eksik!",
-                    logs = preflightState.logs + "[ERROR] main.pak veya properties/ bulunamadı."
-                )
-                return
-            }
-            preflightState = preflightState.copy(
-                percent = 100,
-                stageTitle = "Hazır! Oyun açılıyor...",
-                logs = preflightState.logs + "[OK] Doğrulama tamamlandı."
-            )
-            delay(280)
-            preflightState = LaunchPreflightUiState()
-            onLaunchReady(safeMode, vanillaMode, emptyList())
-            return
-        }
-
-        preflightState = LaunchPreflightUiState(
-            active = true,
-            running = true,
-            percent = 2,
-            stageTitle = "SMAPI ön-denetim başlatılıyor...",
-            logs = emptyList(),
-            safeMode = safeMode,
-            vanillaMode = vanillaMode
-        )
-
-        val capturedSteps = mutableListOf<io.github.wszqkzqk.pvzportable.modcore.PreflightProgress>()
-        val report = withContext(Dispatchers.IO) {
-            val r = ModPreflightValidator.runPreflight(storage, activeProfile) { step ->
-                capturedSteps += step
-            }
-            // Persist latest preflight log next to smapi logs so diagnostic ZIP includes it
-            runCatching {
-                storage.logsDir.mkdirs()
-                File(storage.logsDir, "smapi-preflight.log").writeText(r.logLines.joinToString("\n") + "\n")
-            }
-            r
-        }
-
-        // Stream progress smoothly so user sees "% — şu modlar yükleniyor..." like SMAPI
-        val accLogs = mutableListOf<String>()
-        val stepDelayMs = if (capturedSteps.size > 20) 45L else 75L
-        for (step in capturedSteps) {
-            accLogs += step.logLine
-            preflightState = preflightState.copy(
-                percent = step.percent,
-                stageTitle = step.stageTitle,
-                currentModName = step.currentModName,
-                logs = accLogs.toList()
-            )
-            delay(stepDelayMs)
-        }
-
-        preflightState = preflightState.copy(
-            running = false,
-            percent = 100,
-            currentModName = null,
-            report = report,
-            stageTitle = if (report.hasErrors) "Bazı modlarda hatalar ile karşılaşıldı" else "Tüm modlar doğrulandı!"
-        )
-
-        if (!report.hasErrors) {
-            delay(480)
-            preflightState = LaunchPreflightUiState()
-            onLaunchReady(safeMode, vanillaMode, emptyList())
-        }
-    }
-
-    fun continueLaunchWithoutBrokenMods(
-        persistDisableInProfile: Boolean,
-        onLaunchReady: (safeMode: Boolean, vanillaMode: Boolean, excludedModIds: List<String>) -> Unit
-    ) {
-        val state = preflightState
-        val failedIds = state.report?.failedModIds.orEmpty()
-        if (persistDisableInProfile && failedIds.isNotEmpty()) {
-            disableMods(failedIds)
-            snackbarMessage = "${failedIds.size} hatalı mod profilde devre dışı bırakıldı."
-        }
-        preflightState = LaunchPreflightUiState()
-        onLaunchReady(state.safeMode, state.vanillaMode, failedIds)
-    }
-
-    fun dismissPreflight() {
-        preflightState = LaunchPreflightUiState()
     }
 
     private fun buildLogMetadata(): LogShareMetadata {

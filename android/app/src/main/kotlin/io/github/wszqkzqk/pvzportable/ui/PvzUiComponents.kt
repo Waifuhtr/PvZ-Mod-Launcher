@@ -1,16 +1,12 @@
 package io.github.wszqkzqk.pvzportable.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,107 +19,341 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.wszqkzqk.pvzportable.R
-import io.github.wszqkzqk.pvzportable.modcore.PreflightReport
-import io.github.wszqkzqk.pvzportable.modcore.PreflightSeverity
+import io.github.wszqkzqk.pvzportable.game.PvzAssetKey
+import io.github.wszqkzqk.pvzportable.game.PvzPakAssetCache
 
 /**
- * Handcrafted PvZ wooden-plank framed card with dark mossy garden interior.
+ * Renders a real PvZ 1 Bitmap extracted on-device from `main.pak`, with clean vector fallback
+ * before `main.pak` is imported.
  */
 @Composable
-fun PvzWoodCard(
-    modifier: Modifier = Modifier,
-    borderColor: Color = PvzColors.WoodBorder,
-    innerColor: Color = PvzColors.LawnCardBg,
-    content: @Composable ColumnScope.() -> Unit
+fun PvzRealIcon(
+    assetKey: PvzAssetKey,
+    fallbackVector: ImageVector,
+    fallbackTint: Color = PvzColors.InkOutline,
+    modifier: Modifier = Modifier.size(34.dp),
+    customBitmap: Bitmap? = null,
+    contentDescription: String? = null
 ) {
-    val outerShape = RoundedCornerShape(16.dp)
-    val innerShape = RoundedCornerShape(12.dp)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(outerShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(PvzColors.WoodMid, PvzColors.WoodDark)
-                )
-            )
-            .border(BorderStroke(1.5.dp, borderColor), outerShape)
-            .padding(4.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(innerShape)
-                .background(innerColor)
-                .border(BorderStroke(1.dp, PvzColors.StoneBorder.copy(alpha = 0.55f)), innerShape)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content
+    val bmp = customBitmap ?: PvzPakAssetCache.get(assetKey)
+    if (bmp != null) {
+        val img = remember(bmp) { bmp.asImageBitmap() }
+        Image(
+            bitmap = img,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            modifier = modifier
+        )
+    } else {
+        Icon(
+            imageVector = fallbackVector,
+            contentDescription = contentDescription,
+            tint = fallbackTint,
+            modifier = modifier.padding(4.dp)
         )
     }
 }
 
 /**
- * Subtle lawn-tinted card for secondary sections & mod rows.
+ * Cartoon outlined/shadowed PvZ headline text (bright acid-lime or cream with crisp dark ink shadow).
  */
 @Composable
-fun PvzGardenCard(
+fun PvzCarvedText(
+    text: String,
+    color: Color = PvzColors.AcidLime,
+    outlineColor: Color = PvzColors.InkOutline,
+    fontSize: TextUnit = 26.sp,
+    fontWeight: FontWeight = FontWeight.Black,
     modifier: Modifier = Modifier,
-    containerColor: Color = PvzColors.LawnCardBg,
-    borderColor: Color = PvzColors.StoneBorder.copy(alpha = 0.65f),
+    maxLines: Int = 1
+) {
+    Box(modifier = modifier) {
+        val offsets = listOf(
+            Offset(-1.5f, -1.5f), Offset(1.5f, -1.5f),
+            Offset(-1.5f, 1.5f), Offset(1.5f, 1.5f),
+            Offset(0f, 2.5f)
+        )
+        for (o in offsets) {
+            Text(
+                text = text,
+                color = outlineColor,
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(
+                    start = (o.x.coerceAtLeast(0f)).dp,
+                    top = (o.y.coerceAtLeast(0f)).dp
+                )
+            )
+        }
+        Text(
+            text = text,
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Full-bleed twilight backyard scenic background using real illustrated art
+ * blended harmoniously with real `main.pak` night lawn texture when present.
+ */
+@Composable
+fun PvzTwilightBackdrop(modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(id = R.drawable.pvz_twilight_bg),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        // Subtle twilight readability glaze at very bottom so stone dock pops crisply
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to PvzColors.NightIndigo.copy(alpha = 0.12f),
+                        0.55f to Color.Transparent,
+                        1.0f to PvzColors.NightDim.copy(alpha = 0.42f)
+                    )
+                )
+        )
+    }
+}
+
+/**
+ * Carved cracked grey gravestone arch header (Concept B top centerpiece):
+ * - Top arch emblem (real PvZ Sunflower Trophy / Sunflower head)
+ * - Glowing Acid-Lime `PvZ-SMAPI` carved title
+ * - Authentic FlagMeter active-mods progress gauge with Brain/Flag icon
+ */
+@Composable
+fun PvzGravestoneArchHeader(
+    profileName: String,
+    activeMods: Int,
+    totalMods: Int,
+    hasBaseAssets: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val archShape = RoundedCornerShape(topStart = 42.dp, topEnd = 42.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(10.dp, archShape)
+            .clip(archShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF9EA4C0), PvzColors.StoneMid, PvzColors.StoneDark)
+                )
+            )
+            .border(BorderStroke(3.dp, PvzColors.InkOutline), archShape)
+    ) {
+        // Subtle stone cracks & moss corner accents drawn with Canvas
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            // Top highlight bevel
+            drawLine(
+                color = Color.White.copy(alpha = 0.25f),
+                start = Offset(w * 0.18f, 6f),
+                end = Offset(w * 0.82f, 6f),
+                strokeWidth = 4f,
+                cap = StrokeCap.Round
+            )
+            // Left stone crack
+            val crack1 = Path().apply {
+                moveTo(w * 0.08f, h * 0.28f)
+                lineTo(w * 0.14f, h * 0.37f)
+                lineTo(w * 0.11f, h * 0.47f)
+            }
+            drawPath(crack1, PvzColors.InkOutline.copy(alpha = 0.45f), style = Stroke(width = 2.5f))
+            // Right stone crack
+            val crack2 = Path().apply {
+                moveTo(w * 0.93f, h * 0.56f)
+                lineTo(w * 0.86f, h * 0.62f)
+                lineTo(w * 0.89f, h * 0.72f)
+            }
+            drawPath(crack2, PvzColors.InkOutline.copy(alpha = 0.45f), style = Stroke(width = 2.5f))
+            // Creeping moss spots on shoulders
+            drawCircle(PvzColors.MossGreen.copy(alpha = 0.85f), radius = 12f, center = Offset(w * 0.12f, h * 0.14f))
+            drawCircle(PvzColors.AcidLimeDeep.copy(alpha = 0.85f), radius = 8f, center = Offset(w * 0.16f, h * 0.19f))
+            drawCircle(PvzColors.MossGreen.copy(alpha = 0.85f), radius = 10f, center = Offset(w * 0.88f, h * 0.84f))
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                val emblemBmp = PvzPakAssetCache.get(PvzAssetKey.SUNFLOWER_ICON)
+                    ?: PvzPakAssetCache.get(PvzAssetKey.SUNFLOWER_TROPHY)
+                if (emblemBmp != null) {
+                    Image(
+                        bitmap = remember(emblemBmp) { emblemBmp.asImageBitmap() },
+                        contentDescription = null,
+                        modifier = Modifier.size(34.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                PvzCarvedText(
+                    text = "PvZ-SMAPI",
+                    color = PvzColors.AcidLime,
+                    fontSize = 27.sp
+                )
+            }
+
+            // FlagMeter active mods bar + profile chip
+            PvzFlagMeterBar(
+                activeCount = activeMods,
+                totalCount = totalMods.coerceAtLeast(1),
+                profileName = profileName,
+                hasBaseAssets = hasBaseAssets
+            )
+        }
+    }
+}
+
+/**
+ * Authentic PvZ FlagMeter bar showing active/total mods ratio with real Brain/Flag icon.
+ */
+@Composable
+fun PvzFlagMeterBar(
+    activeCount: Int,
+    totalCount: Int,
+    profileName: String,
+    hasBaseAssets: Boolean
+) {
+    val ratio = (activeCount.toFloat() / totalCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(PvzColors.StoneDeep)
+            .border(BorderStroke(2.dp, PvzColors.InkOutline), RoundedCornerShape(12.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        val flagBmp = PvzPakAssetCache.get(PvzAssetKey.BRAIN)
+            ?: PvzPakAssetCache.get(PvzAssetKey.TROPHY)
+        if (flagBmp != null) {
+            Image(
+                bitmap = remember(flagBmp) { flagBmp.asImageBitmap() },
+                contentDescription = null,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        // Segmented green FlagMeter bar
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(14.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(PvzColors.InkOutline)
+                .padding(2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(ratio.coerceAtLeast(0.04f))
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(PvzColors.MossGreen, PvzColors.AcidLime)
+                        )
+                    )
+            )
+        }
+        Text(
+            text = "$activeCount/$totalCount AKTİF",
+            color = PvzColors.StoneLightHighlight,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (hasBaseAssets) PvzColors.MoonTurquoiseDeep else PvzColors.DangerRed)
+                .border(BorderStroke(1.2.dp, PvzColors.InkOutline), RoundedCornerShape(8.dp))
+                .padding(horizontal = 7.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = if (hasBaseAssets) profileName.take(12) else "PAK EKSİK",
+                color = Color.White,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
+ * Main Gravestone Body Container that holds carved light-stone plaques (Concept B).
+ */
+@Composable
+fun PvzGravestoneBody(
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(14.dp)
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = shape,
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor)
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(10.dp, shape)
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(PvzColors.StoneMid, PvzColors.StoneDark, Color(0xFF595F7B))
+                )
+            )
+            .border(BorderStroke(3.dp, PvzColors.InkOutline), shape)
+            .padding(10.dp)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content
         )
@@ -131,67 +361,217 @@ fun PvzGardenCard(
 }
 
 /**
- * Wooden sign title strip with decorative brass rivets.
+ * Carved light-stone plaque card (`#D9D9E6`) with dark cartoon ink outline, rivets,
+ * and optional moonlight turquoise active rim — zero generic dark-green AI cards!
  */
 @Composable
-fun PvzWoodPlankHeader(
-    title: String,
-    subtitle: String? = null,
+fun PvzStonePlaque(
     modifier: Modifier = Modifier,
-    trailing: @Composable (() -> Unit)? = null
+    highlighted: Boolean = false,
+    danger: Boolean = false,
+    warning: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Row(
+    val shape = RoundedCornerShape(14.dp)
+    val bgBrush = when {
+        danger -> Brush.verticalGradient(listOf(Color(0xFFFBE0DF), PvzColors.DangerBg))
+        warning -> Brush.verticalGradient(listOf(Color(0xFFFFF4DC), PvzColors.WarningBg))
+        highlighted -> Brush.verticalGradient(listOf(Color(0xFFF2F6FA), PvzColors.StoneLight))
+        else -> Brush.verticalGradient(listOf(PvzColors.StoneLightHighlight, PvzColors.StoneLight, PvzColors.StoneLightShadow))
+    }
+    val rimColor = when {
+        danger -> PvzColors.DangerRed
+        warning -> PvzColors.WarningAmber
+        highlighted -> PvzColors.MoonTurquoise
+        else -> PvzColors.InkOutline
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .shadow(3.dp, shape)
+            .clip(shape)
+            .background(bgBrush)
+            .border(BorderStroke(if (highlighted || danger) 2.5.dp else 2.dp, rimColor), shape)
+    ) {
+        // 4 subtle stone rivets + faint crack detail
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val r = 3.2f
+            val m = 9f
+            val rivetColor = PvzColors.StoneDark.copy(alpha = 0.55f)
+            drawCircle(rivetColor, r, Offset(m, m))
+            drawCircle(rivetColor, r, Offset(size.width - m, m))
+            drawCircle(rivetColor, r, Offset(m, size.height - m))
+            drawCircle(rivetColor, r, Offset(size.width - m, size.height - m))
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+            content = content
+        )
+    }
+}
+
+/**
+ * Tactile glowing Moonlight-Turquoise Stone Checkbox matching Concept B reference
+ * (uses real PvZ Options_Checkbox bitmap if preferred, enhanced with turquoise glow).
+ */
+@Composable
+fun PvzStoneCheckbox(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    size: Dp = 36.dp
+) {
+    val shape = RoundedCornerShape(9.dp)
+    Box(
+        modifier = Modifier
+            .size(size)
+            .shadow(if (checked) 5.dp else 1.dp, shape)
             .clip(shape)
             .background(
-                Brush.verticalGradient(
-                    listOf(PvzColors.WoodLight.copy(alpha = 0.85f), PvzColors.WoodMid, PvzColors.WoodDark)
-                )
+                if (checked) {
+                    Brush.verticalGradient(listOf(PvzColors.MoonTurquoise, PvzColors.MoonTurquoiseDeep))
+                } else {
+                    Brush.verticalGradient(listOf(PvzColors.StoneMid, PvzColors.StoneDark))
+                }
             )
-            .border(BorderStroke(1.5.dp, PvzColors.WoodBorder), shape)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .border(
+                BorderStroke(2.2.dp, if (checked) PvzColors.InkOutline else PvzColors.StoneDeep),
+                shape
+            )
+            .clickable { onCheckedChange(!checked) },
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            Modifier
-                .size(7.dp)
-                .clip(CircleShape)
-                .background(PvzColors.SunGold.copy(alpha = 0.85f))
+        if (checked) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = "Aktif",
+                tint = Color.White,
+                modifier = Modifier.size(size * 0.68f)
+            )
+        }
+    }
+}
+
+/**
+ * Iconic massive Gravestone "MODLU OYNA" CTA button (Concept B bottom slab with Acid-Lime lettering).
+ */
+@Composable
+fun PvzGravestonePlayButton(
+    text: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(60.dp)
+            .shadow(8.dp, shape)
+            .clip(shape)
+            .background(
+                if (enabled) {
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF939AB7), PvzColors.StoneMid, PvzColors.StoneDeep)
+                    )
+                } else {
+                    Brush.verticalGradient(listOf(Color(0xFF6B6E7D), Color(0xFF4F5261)))
+                }
+            )
+            .border(BorderStroke(3.dp, PvzColors.InkOutline), shape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            // Top stone bevel highlight + moss corners
+            drawLine(
+                color = Color.White.copy(alpha = 0.28f),
+                start = Offset(18f, 6f),
+                end = Offset(size.width - 18f, 6f),
+                strokeWidth = 3.5f,
+                cap = StrokeCap.Round
+            )
+            drawCircle(PvzColors.MossGreen, 11f, Offset(16f, 12f))
+            drawCircle(PvzColors.AcidLimeDeep, 7f, Offset(28f, 9f))
+            drawCircle(PvzColors.MossGreen, 9f, Offset(size.width - 18f, size.height - 12f))
+        }
+        PvzCarvedText(
+            text = text,
+            color = if (enabled) PvzColors.AcidLime else PvzColors.StoneLightShadow,
+            fontSize = 22.sp
         )
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = PvzColors.ParchmentCream,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 15.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+    }
+}
+
+/**
+ * Compact carved stone secondary button (for Vanilya, Güvenli Mod, ZIP/APK, URL, etc.).
+ */
+@Composable
+fun PvzStoneButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    accentLime: Boolean = false,
+    accentDanger: Boolean = false,
+    accentTurquoise: Boolean = false,
+    leadingAsset: PvzAssetKey? = null,
+    leadingVector: ImageVector? = null
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val bgBrush = when {
+        !enabled -> Brush.verticalGradient(listOf(Color(0xFF7B7F94), Color(0xFF5F6378)))
+        accentLime -> Brush.verticalGradient(listOf(PvzColors.AcidLime, PvzColors.AcidLimeDeep))
+        accentDanger -> Brush.verticalGradient(listOf(Color(0xFFF05D56), PvzColors.DangerRed))
+        accentTurquoise -> Brush.verticalGradient(listOf(PvzColors.MoonTurquoise, PvzColors.MoonTurquoiseDeep))
+        else -> Brush.verticalGradient(listOf(PvzColors.StoneMid, PvzColors.StoneDark))
+    }
+    val textColor = when {
+        !enabled -> Color(0xFFD0D2DC)
+        accentLime || accentTurquoise -> PvzColors.InkOutline
+        else -> Color.White
+    }
+
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .shadow(3.dp, shape)
+            .clip(shape)
+            .background(bgBrush)
+            .border(BorderStroke(2.dp, PvzColors.InkOutline), shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (leadingAsset != null && leadingVector != null) {
+            PvzRealIcon(
+                assetKey = leadingAsset,
+                fallbackVector = leadingVector,
+                fallbackTint = textColor,
+                modifier = Modifier.size(22.dp)
             )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    color = PvzColors.ParchmentCream.copy(alpha = 0.82f),
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        if (trailing != null) {
-            Spacer(Modifier.width(8.dp))
-            trailing()
-        } else {
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(PvzColors.SunGold.copy(alpha = 0.85f))
+            Spacer(Modifier.width(6.dp))
+        } else if (leadingVector != null) {
+            Icon(
+                imageVector = leadingVector,
+                contentDescription = null,
+                tint = textColor,
+                modifier = Modifier.size(18.dp)
             )
+            Spacer(Modifier.width(5.dp))
         }
+        Text(
+            text = text,
+            color = textColor,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -200,480 +580,40 @@ fun PvzStatusPill(
     text: String,
     bgColor: Color,
     textColor: Color = Color.White,
-    borderColor: Color? = null
+    borderColor: Color = PvzColors.InkOutline
 ) {
     val shape = RoundedCornerShape(999.dp)
     Box(
         modifier = Modifier
             .clip(shape)
             .background(bgColor)
-            .then(
-                if (borderColor != null) Modifier.border(BorderStroke(1.dp, borderColor), shape)
-                else Modifier
-            )
-            .padding(horizontal = 9.dp, vertical = 3.dp)
+            .border(BorderStroke(1.2.dp, borderColor), shape)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {
         Text(
             text = text,
             color = textColor,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.ExtraBold,
             maxLines = 1
         )
     }
 }
 
-/**
- * Illustrated PvZ Backyard Hero Banner for Dashboard top.
- */
 @Composable
-fun PvzHeroBannerCard(
-    profileName: String,
-    loadedCount: Int,
-    installedCount: Int,
-    hasBaseAssets: Boolean
-) {
-    val shape = RoundedCornerShape(18.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(172.dp)
-            .clip(shape)
-            .border(BorderStroke(2.dp, PvzColors.WoodBorder), shape)
-    ) {
-        Image(
-            painter = painterResource(id = R.drawable.pvz_launcher_banner),
-            contentDescription = "PvZ Bahçe Başlığı",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        // Rich garden vignette for crisp text readability
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.14f),
-                        0.45f to Color.Black.copy(alpha = 0.28f),
-                        1.0f to Color(0xFF0A140C).copy(alpha = 0.92f)
-                    )
-                )
-        )
-        // Top-right base status pill
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(10.dp)
-        ) {
-            PvzStatusPill(
-                text = if (hasBaseAssets) "✓ GOTY Hazır" else "⚠ main.pak Eksik",
-                bgColor = if (hasBaseAssets) PvzColors.GrassDeep.copy(alpha = 0.92f) else PvzColors.DangerRed.copy(alpha = 0.92f),
-                textColor = if (hasBaseAssets) PvzColors.ParchmentCream else Color.White,
-                borderColor = if (hasBaseAssets) PvzColors.GrassBright else Color.White.copy(alpha = 0.6f)
-            )
-        }
-        // Bottom-left emblem + title + profile summary
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.pvz_mod_badge),
-                contentDescription = null,
-                modifier = Modifier.size(54.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "PvZ-SMAPI Başlatıcı",
-                    color = PvzColors.ParchmentCream,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Spacer(Modifier.height(3.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PvzStatusPill(
-                        text = profileName,
-                        bgColor = PvzColors.WoodDark.copy(alpha = 0.9f),
-                        textColor = PvzColors.SunGold,
-                        borderColor = PvzColors.WoodBorder
-                    )
-                    PvzStatusPill(
-                        text = "$loadedCount / $installedCount Mod",
-                        bgColor = PvzColors.GrassDeep.copy(alpha = 0.9f),
-                        textColor = Color(0xFFD5FBC9),
-                        borderColor = PvzColors.GrassBright.copy(alpha = 0.7f)
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Custom PvZ lawn-and-sun progress bar (0..100%).
- */
-@Composable
-fun PvzProgressBar(
-    percent: Int,
-    hasError: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val animatedFraction by animateFloatAsState(
-        targetValue = (percent.coerceIn(0, 100)) / 100f,
-        animationSpec = tween(durationMillis = 220),
-        label = "pvzProgress"
-    )
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(26.dp)
-            .clip(shape)
-            .background(PvzColors.WoodDark)
-            .border(BorderStroke(2.dp, PvzColors.WoodBorder), shape)
-            .padding(3.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF0C150E))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animatedFraction.coerceAtLeast(0.02f))
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            if (hasError) listOf(PvzColors.DangerRed, PvzColors.WarningAmber)
-                            else listOf(PvzColors.GrassDeep, PvzColors.GrassAction, PvzColors.GrassBright, PvzColors.SunGold)
-                        )
-                    )
-            )
-            Text(
-                text = "%${percent.coerceIn(0, 100)}",
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.align(Alignment.Center)
-            )
-        }
-    }
-}
-
-data class LaunchPreflightUiState(
-    val active: Boolean = false,
-    val running: Boolean = false,
-    val percent: Int = 0,
-    val stageTitle: String = "",
-    val currentModName: String? = null,
-    val logs: List<String> = emptyList(),
-    val report: PreflightReport? = null,
-    val safeMode: Boolean = false,
-    val vanillaMode: Boolean = false
+fun pvzStoneTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = PvzColors.InkOutline,
+    unfocusedTextColor = PvzColors.InkOutline,
+    focusedContainerColor = PvzColors.StoneLightHighlight,
+    unfocusedContainerColor = PvzColors.StoneLight,
+    focusedBorderColor = PvzColors.MoonTurquoiseDeep,
+    unfocusedBorderColor = PvzColors.InkOutline,
+    focusedLabelColor = PvzColors.NightIndigo,
+    unfocusedLabelColor = PvzColors.InkMuted,
+    cursorColor = PvzColors.TwilightPurple
 )
 
-/**
- * Full-screen SMAPI-style Pre-Launch Mod Verification & Quarantine Screen.
- * Shows live % progress, "Şu modlar yükleniyor...", live colorized SMAPI checks,
- * and if any mod fails, pauses with full error breakdown + 1-tap quarantine launch!
- */
-@Composable
-fun PvzPreflightOverlayDialog(
-    state: LaunchPreflightUiState,
-    onContinueWithoutBrokenMods: (disableInProfile: Boolean) -> Unit,
-    onShareLogsZip: () -> Unit,
-    onCancel: () -> Unit
-) {
-    if (!state.active) return
-
-    var persistDisableInProfile by remember { mutableStateOf(true) }
-    val logListState = rememberLazyListState()
-    LaunchedEffect(state.logs.size) {
-        if (state.logs.isNotEmpty()) {
-            logListState.animateScrollToItem(state.logs.lastIndex)
-        }
-    }
-
-    val spin = rememberInfiniteTransition(label = "badgeSpin")
-    val angle by spin.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "badgeAngle"
-    )
-
-    val report = state.report
-    val hasErrors = report?.hasErrors == true
-
-    Dialog(
-        onDismissRequest = { if (!state.running) onCancel() },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = !state.running,
-            dismissOnClickOutside = false
-        )
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Image(
-                painter = painterResource(id = R.drawable.pvz_night_lawn_bg),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF071009).copy(alpha = 0.62f))
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 22.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                PvzWoodCard(
-                    borderColor = if (hasErrors) PvzColors.DangerRed else PvzColors.WoodBorder,
-                    innerColor = PvzColors.DeepMossSurface.copy(alpha = 0.95f)
-                ) {
-                    // Header with animated PvZ gear-sun medallion
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.pvz_mod_badge),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(50.dp)
-                                .rotate(if (state.running) angle else 0f)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = when {
-                                    state.running -> "PvZ-SMAPI Modlar Yükleniyor"
-                                    hasErrors -> "Bazı Modlarda Hatalar ile Karşılaşıldı"
-                                    else -> "Tüm Modlar Doğrulandı!"
-                                },
-                                color = if (hasErrors) PvzColors.WarningAmber else PvzColors.SunGold,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = state.currentModName?.let { "Şu mod kontrol ediliyor: $it" }
-                                    ?: state.stageTitle.ifBlank { "Hazırlanıyor..." },
-                                color = PvzColors.ParchmentCream,
-                                fontSize = 12.5.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    PvzProgressBar(percent = state.percent, hasError = hasErrors)
-
-                    // Live SMAPI Terminal Output
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (hasErrors) 135.dp else 210.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF09110B))
-                            .border(BorderStroke(1.dp, PvzColors.StoneBorder), RoundedCornerShape(10.dp))
-                            .padding(8.dp)
-                    ) {
-                        LazyColumn(
-                            state = logListState,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            items(state.logs) { line ->
-                                val c = when {
-                                    line.contains("[ERROR]") -> Color(0xFFFF7570)
-                                    line.contains("[WARN]") -> PvzColors.SunGold
-                                    line.contains("[OK]") -> PvzColors.GrassBright
-                                    line.contains("[SMAPI]") -> Color(0xFF9BE7FF)
-                                    else -> PvzColors.ParchmentCream.copy(alpha = 0.88f)
-                                }
-                                Text(
-                                    text = line,
-                                    color = c,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    lineHeight = 14.sp
-                                )
-                            }
-                        }
-                    }
-
-                    // Error Quarantine Report when broken mods are detected
-                    if (!state.running && report != null && hasErrors) {
-                        if (!report.baseAssetsOk) {
-                            PvzGardenCard(
-                                containerColor = PvzColors.DangerBg,
-                                borderColor = PvzColors.DangerRed
-                            ) {
-                                Text(
-                                    "Temel oyun dosyaları (main.pak + properties/) eksik! Ana sayfadan içe aktardıktan sonra tekrar deneyin.",
-                                    color = Color(0xFFFFD6D4),
-                                    fontSize = 12.5.sp
-                                )
-                            }
-                        } else {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(Icons.Default.Error, contentDescription = null, tint = PvzColors.DangerRed, modifier = Modifier.size(18.dp))
-                                Text(
-                                    text = "${report.failedMods.size} hatalı mod devre dışı bırakılacak • ${report.passedMods.size} sağlam mod hazır",
-                                    color = PvzColors.ParchmentCream,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.5.sp
-                                )
-                            }
-
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(155.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                items(report.failedMods) { item ->
-                                    PvzGardenCard(
-                                        containerColor = PvzColors.DangerBg,
-                                        borderColor = PvzColors.DangerRed.copy(alpha = 0.75f)
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = "${item.modName} (v${item.version})",
-                                                color = PvzColors.ParchmentCream,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 13.sp,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            PvzStatusPill(
-                                                text = "Devre Dışı",
-                                                bgColor = PvzColors.DangerRed
-                                            )
-                                        }
-                                        item.issues
-                                            .filter { it.severity == PreflightSeverity.ERROR }
-                                            .take(3)
-                                            .forEach { issue ->
-                                                Text(
-                                                    text = "• [${issue.file}] ${issue.message}",
-                                                    color = Color(0xFFFFD0CE),
-                                                    fontSize = 11.5.sp,
-                                                    lineHeight = 15.sp
-                                                )
-                                            }
-                                    }
-                                }
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Checkbox(
-                                    checked = persistDisableInProfile,
-                                    onCheckedChange = { persistDisableInProfile = it },
-                                    colors = CheckboxDefaults.colors(
-                                        checkedColor = PvzColors.GrassAction,
-                                        checkmarkColor = Color.White
-                                    )
-                                )
-                                Text(
-                                    text = "Hatalı modları profilde de kalıcı olarak kapat",
-                                    color = PvzColors.ParchmentCream,
-                                    fontSize = 12.sp
-                                )
-                            }
-
-                            Button(
-                                onClick = { onContinueWithoutBrokenMods(persistDisableInProfile) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = PvzColors.GrassAction,
-                                    contentColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = "Hatalıları Devre Dışı Bırakıp Başlat (${report.passedMods.size} Mod)",
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 13.5.sp
-                                )
-                            }
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedButton(
-                                onClick = onShareLogsZip,
-                                modifier = Modifier.weight(1f),
-                                border = BorderStroke(1.dp, PvzColors.WoodBorder)
-                            ) {
-                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Log ZIP Paylaş", fontSize = 12.sp)
-                            }
-                            OutlinedButton(
-                                onClick = onCancel,
-                                modifier = Modifier.weight(1f),
-                                border = BorderStroke(1.dp, PvzColors.StoneBorder)
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("İptal", fontSize = 12.sp)
-                            }
-                        }
-                    } else if (!state.running && report != null && !hasErrors) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = PvzColors.GrassBright)
-                            Text(
-                                text = "Oyun başlatılıyor (${report.passedMods.size} mod aktif)...",
-                                color = PvzColors.GrassBright,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                        }
-                    } else {
-                        // Still validating
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(Icons.Default.Warning, contentDescription = null, tint = PvzColors.SunGold, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = "Modlar SMAPI denetiminden geçiriliyor, lütfen bekleyin...",
-                                color = PvzColors.LeafMuted,
-                                fontSize = 11.5.sp
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+val PvzInkTextStyle = TextStyle(
+    color = PvzColors.InkOutline,
+    fontSize = 13.5.sp
+)

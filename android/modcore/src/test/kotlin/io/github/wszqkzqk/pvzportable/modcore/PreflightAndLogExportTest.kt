@@ -110,6 +110,21 @@ class PreflightAndLogExportTest {
     }
 
     @Test
+    fun preflightAllowsMultilineStringConcatBeforeEnd() {
+        val issues = mutableListOf<PreflightIssue>()
+        val lua = """
+            local mod = ...
+            mod.console.registerCommand("fusion_check", "test", function()
+                local s1 = 1000
+                return "Seeds -> F1=" .. tostring(s1) ..
+                    " | Tarifler: F1+F1->F2"
+            end)
+        """.trimIndent()
+        ModPreflightValidator.validateLuaScript("custom.test", "Test", "main.lua", lua, issues)
+        assertTrue("Expected zero issues for string concat before end, got: $issues", issues.isEmpty())
+    }
+
+    @Test
     fun preflightHandlesBuiltinModsCleanlyWithoutFalsePositives() {
         val builtinRoot = File("..", "app/src/main/assets/builtin_mods")
         if (!builtinRoot.isDirectory) return

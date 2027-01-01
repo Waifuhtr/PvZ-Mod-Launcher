@@ -496,7 +496,8 @@ object ModPreflightValidator {
                     return
                 }
                 i = endIdx
-                strippedCode.append(' ')
+                // Emit a safe non-dot token placeholder so preceding `..` concat never looks like `.field` before `end`
+                strippedCode.append(" 0 ")
                 continue
             }
 
@@ -528,7 +529,7 @@ object ModPreflightValidator {
                     issues += PreflightIssue(modId, modName, fileName, PreflightSeverity.ERROR, "Satır $startLine: Kapanmamış metin tırnağı ($quote).")
                     return
                 }
-                strippedCode.append(' ')
+                strippedCode.append(" 0 ")
                 continue
             }
 
@@ -567,9 +568,13 @@ object ModPreflightValidator {
                 val start = i
                 while (i < n && (source[i].isLetterOrDigit() || source[i] == '_')) i++
                 val word = source.substring(start, i)
-                // Ignore field access after '.' or ':' so e.g. tbl.end or tbl.function doesn't count as keyword
-                val prevNonSpace = strippedCode.lastOrNull { !it.isWhitespace() }
-                if (prevNonSpace != '.' && prevNonSpace != ':') {
+                // Ignore field/method access after single '.' or ':', but NEVER after '..' concat operator
+                var idxPrev = strippedCode.length - 1
+                while (idxPrev >= 0 && strippedCode[idxPrev].isWhitespace()) idxPrev--
+                val isSingleDot = idxPrev >= 0 && strippedCode[idxPrev] == '.' &&
+                    !(idxPrev > 0 && strippedCode[idxPrev - 1] == '.')
+                val isColon = idxPrev >= 0 && strippedCode[idxPrev] == ':'
+                if (!isSingleDot && !isColon) {
                     tokens += word to line
                 }
                 strippedCode.append(word)

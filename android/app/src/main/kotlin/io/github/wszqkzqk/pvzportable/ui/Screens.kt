@@ -1,10 +1,13 @@
 package io.github.wszqkzqk.pvzportable.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,14 +27,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Search
@@ -41,20 +43,15 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -68,13 +65,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wszqkzqk.pvzportable.game.DetectedAssetSource
+import io.github.wszqkzqk.pvzportable.game.PvzAssetKey
+import io.github.wszqkzqk.pvzportable.game.PvzPakAssetCache
 import io.github.wszqkzqk.pvzportable.modcore.ConfigSchema
 import io.github.wszqkzqk.pvzportable.modcore.InstalledMod
 import io.github.wszqkzqk.pvzportable.modcore.QuickFusionSpec
@@ -92,19 +94,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.roundToInt
 
 @Composable
-private fun pvzChipColors() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = PvzColors.GrassAction,
-    selectedLabelColor = Color.White,
-    containerColor = PvzColors.StoneSurface,
-    labelColor = PvzColors.ParchmentCream
-)
-
-@Composable
-private fun pvzSwitchColors() = SwitchDefaults.colors(
-    checkedThumbColor = PvzColors.SunGold,
-    checkedTrackColor = PvzColors.GrassAction,
-    uncheckedThumbColor = PvzColors.LeafMuted,
-    uncheckedTrackColor = PvzColors.StoneSurface
+private fun stoneFilterChipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = PvzColors.MoonTurquoise,
+    selectedLabelColor = PvzColors.InkOutline,
+    containerColor = PvzColors.StoneDark,
+    labelColor = PvzColors.StoneLightHighlight
 )
 
 @Composable
@@ -119,297 +113,344 @@ fun DashboardTab(
     onExportUiAssets: (UiAssetExportScope) -> Unit,
     onLaunchGame: (safeMode: Boolean, vanillaMode: Boolean) -> Unit
 ) {
+    val pakTick = controller.pakAssetsVersion
     var showUiExportDialog by remember { mutableStateOf(false) }
+
+    val enabledSet = remember(controller.resolveReport) {
+        controller.resolveReport.orderedLoaded.map { normalizeModId(it.mod.manifest.uniqueId) }.toSet()
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Illustrated PvZ Backyard Hero Header
-        PvzHeroBannerCard(
+        // Concept B: Carved Cracked Gravestone Arch Header + Real PvZ FlagMeter
+        PvzGravestoneArchHeader(
             profileName = controller.activeProfile.displayName,
-            loadedCount = controller.resolveReport.orderedLoaded.size,
-            installedCount = controller.installedMods.size,
+            activeMods = controller.resolveReport.orderedLoaded.size,
+            totalMods = controller.installedMods.size,
             hasBaseAssets = controller.hasBaseAssets
         )
 
-        // Crash recovery banner if last :game session terminated abnormally
+        // Crash Recovery Stone Plaque (if previous :game session crashed)
         controller.lastCrash?.let { crash ->
-            PvzWoodCard(
-                borderColor = PvzColors.DangerRed,
-                innerColor = PvzColors.DangerBg
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = PvzColors.WarningAmber)
-                    Spacer(Modifier.width(8.dp))
+            PvzStonePlaque(danger = true) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = PvzColors.DangerRed)
                     Text(
-                        "Önceki Oyun Oturumu Beklenmedik Şekilde Kapandı",
-                        color = PvzColors.ParchmentCream,
-                        fontWeight = FontWeight.ExtraBold
+                        "Önceki Oturum Beklenmedik Şekilde Kapandı",
+                        color = PvzColors.InkOutline,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 14.sp
                     )
                 }
                 Text(
                     "Aşama: ${crash.stage} • Etkin Mod: ${crash.activeMod.ifBlank { "Bilinmiyor" }}",
-                    color = Color(0xFFFFD4D2),
-                    style = MaterialTheme.typography.bodySmall
+                    color = Color(0xFF6B1712),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (crash.activeMod.isNotBlank() && crash.activeMod != "SMAPI") {
-                        Button(
+                        PvzStoneButton(
+                            text = "Sorunlu Modu Kapat",
                             onClick = { controller.disableCrashCulpritAndDismiss() },
-                            colors = ButtonDefaults.buttonColors(containerColor = PvzColors.DangerRed)
-                        ) {
-                            Text("Modu Kapat")
-                        }
+                            accentDanger = true,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                    OutlinedButton(onClick = { controller.dismissCrashBanner() }) {
-                        Text("Yoksay")
-                    }
+                    PvzStoneButton(
+                        text = "Yoksay",
+                        onClick = { controller.dismissCrashBanner() },
+                        modifier = Modifier.weight(0.6f)
+                    )
                 }
             }
         }
 
-        // Launch Card (Wooden Framed)
-        PvzWoodCard {
-            PvzWoodPlankHeader(
-                title = "Bahçeye Gir & Oyna",
-                subtitle = "Başlatmadan önce tüm modlar SMAPI denetiminden geçer"
-            )
-
-            // Quick Profile switcher chips
+        // Main Gravestone Body (Concept B: carved stone plaques + real PvZ icons + turquoise checkboxes)
+        PvzGravestoneBody {
+            // Quick profile switcher chips
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 for (p in controller.profiles) {
                     FilterChip(
                         selected = p.profileId == controller.activeProfile.profileId,
                         onClick = { controller.selectProfile(p.profileId) },
-                        label = { Text(p.displayName) },
-                        colors = pvzChipColors()
+                        label = { Text(p.displayName, fontWeight = FontWeight.Bold) },
+                        colors = stoneFilterChipColors()
                     )
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Oyun İçi Kayan 'MOD' Konsolu & GMCM",
-                        color = PvzColors.ParchmentCream,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.5.sp
-                    )
-                    Text(
-                        "PvZ temalı konsol, canlı ayarlar ve mod durumu",
-                        color = PvzColors.LeafMuted,
-                        fontSize = 11.5.sp
-                    )
+            // Quick Toggle Preview of Top Installed Mods directly on the Gravestone (matches Concept B!)
+            if (controller.installedMods.isNotEmpty()) {
+                controller.installedMods.take(5).forEach { mod ->
+                    val isOn = normalizeModId(mod.manifest.uniqueId) in enabledSet
+                    val iconBmp = remember(mod.rootPath, pakTick) {
+                        PvzPakAssetCache.getModIcon(mod.rootPath)
+                            ?: PvzPakAssetCache.pickFallbackIconForMod(mod.manifest.uniqueId, mod.manifest.tags)
+                    }
+                    PvzStonePlaque(highlighted = isOn) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PvzRealIcon(
+                                assetKey = PvzAssetKey.PEASHOOTER_ICON,
+                                customBitmap = iconBmp,
+                                fallbackVector = Icons.Default.Extension,
+                                fallbackTint = PvzColors.InkOutline,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Box(
+                                Modifier
+                                    .width(1.5.dp)
+                                    .height(28.dp)
+                                    .background(PvzColors.StoneDark.copy(alpha = 0.45f))
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = mod.manifest.displayName(),
+                                    color = PvzColors.InkOutline,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "v${mod.manifest.version} • ${mod.manifest.author}",
+                                    color = PvzColors.InkMuted,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            PvzStoneCheckbox(
+                                checked = isOn,
+                                onCheckedChange = { controller.toggleModEnabled(mod.manifest.uniqueId, it) }
+                            )
+                        }
+                    }
                 }
-                Switch(
-                    checked = controller.showInGameOverlay,
-                    onCheckedChange = { controller.showInGameOverlay = it },
-                    colors = pvzSwitchColors()
-                )
             }
 
-            Button(
-                onClick = { onLaunchGame(false, controller.activeProfile.vanillaMode) },
+            // In-Game Mezar Taşı Overlay Toggle Plaque
+            PvzStonePlaque(highlighted = controller.showInGameOverlay) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PvzRealIcon(
+                        assetKey = PvzAssetKey.SHOVEL,
+                        fallbackVector = Icons.Default.Settings,
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Oyun İçi Mezar Taşı MOD Menüsü",
+                            color = PvzColors.InkOutline,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.5.sp
+                        )
+                        Text(
+                            "Konsol, canlı GMCM ayarları ve aktif mod durumu",
+                            color = PvzColors.InkMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    PvzStoneCheckbox(
+                        checked = controller.showInGameOverlay,
+                        onCheckedChange = { controller.showInGameOverlay = it },
+                        size = 34.dp
+                    )
+                }
+            }
+
+            // Primary Carved Gravestone Play Slab ("MODLU OYNA")
+            PvzGravestonePlayButton(
+                text = if (controller.activeProfile.vanillaMode) "VANİLYA OYNA" else "MODLU OYNA",
                 enabled = controller.hasBaseAssets && !controller.isBusy,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PvzColors.GrassAction,
-                    contentColor = Color.White
-                ),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-            ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (controller.activeProfile.vanillaMode) "Saf Vanilya Başlat"
-                    else "Modlu Oyunu Başlat (SMAPI Denetimli)",
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
+                onClick = { onLaunchGame(false, controller.activeProfile.vanillaMode) }
+            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
+                PvzStoneButton(
+                    text = "Saf Vanilya",
                     onClick = { onLaunchGame(false, true) },
                     enabled = controller.hasBaseAssets && !controller.isBusy,
-                    border = BorderStroke(1.dp, PvzColors.WoodBorder),
+                    leadingAsset = PvzAssetKey.SUN_ICON,
+                    leadingVector = Icons.Default.Extension,
                     modifier = Modifier.weight(1f)
-                ) { Text("Vanilya", color = PvzColors.ParchmentCream) }
-                OutlinedButton(
+                )
+                PvzStoneButton(
+                    text = "Güvenli Mod",
                     onClick = { onLaunchGame(true, false) },
                     enabled = controller.hasBaseAssets && !controller.isBusy,
-                    border = BorderStroke(1.dp, PvzColors.WoodBorder),
+                    leadingVector = Icons.Default.Shield,
                     modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(16.dp), tint = PvzColors.SunGold)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Güvenli Mod", color = PvzColors.ParchmentCream)
-                }
-            }
-        }
-
-        // Base Game Assets Card
-        PvzGardenCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    if (controller.hasBaseAssets) Icons.Default.CheckCircle else Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = if (controller.hasBaseAssets) PvzColors.GrassBright else PvzColors.DangerRed
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (controller.hasBaseAssets) "Temel Oyun Dosyaları Hazır (main.pak + properties/)"
-                    else "Oyun Dosyaları Eksik (main.pak + properties/ gerekli)",
-                    color = PvzColors.ParchmentCream,
-                    fontWeight = FontWeight.Bold
                 )
             }
-            Text(
-                "Yasal Plants vs. Zombies: GOTY Edition kopyandan main.pak ve properties/ klasörünü ZIP veya klasör olarak seç. Orijinal dosyalara asla dokunulmaz.",
-                color = PvzColors.LeafMuted,
-                style = MaterialTheme.typography.bodySmall
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = onPickBaseZip,
-                    enabled = !controller.isBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = PvzColors.WoodMid, contentColor = PvzColors.ParchmentCream),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("ZIP / APK")
+        }
+
+        // Base GOTY Assets & Sprite Exporter Gravestone Section
+        PvzGravestoneBody {
+            PvzStonePlaque(highlighted = controller.hasBaseAssets, danger = !controller.hasBaseAssets) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PvzRealIcon(
+                        assetKey = if (controller.hasBaseAssets) PvzAssetKey.TROPHY else PvzAssetKey.BRAIN,
+                        fallbackVector = Icons.Default.FolderOpen,
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (controller.hasBaseAssets) "GOTY Oyun Dosyaları Hazır"
+                            else "Oyun Dosyaları Eksik (main.pak)",
+                            color = PvzColors.InkOutline,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            "main.pak & properties/ buradan okunur; orijinal dosyalara dokunulmaz.",
+                            color = PvzColors.InkMuted,
+                            fontSize = 11.5.sp
+                        )
+                    }
                 }
-                OutlinedButton(
-                    onClick = onPickBaseDir,
-                    enabled = !controller.isBusy,
-                    border = BorderStroke(1.dp, PvzColors.WoodBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null, tint = PvzColors.SunGold)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Klasör", color = PvzColors.ParchmentCream)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    PvzStoneButton(
+                        text = "ZIP / APK",
+                        onClick = onPickBaseZip,
+                        enabled = !controller.isBusy,
+                        accentTurquoise = !controller.hasBaseAssets,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PvzStoneButton(
+                        text = "Klasör",
+                        onClick = onPickBaseDir,
+                        enabled = !controller.isBusy,
+                        leadingVector = Icons.Default.FolderOpen,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    PvzStoneButton(
+                        text = "Cihazda Tara",
+                        onClick = onAutoScanDevice,
+                        enabled = !controller.isBusy,
+                        leadingVector = Icons.Default.Search,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PvzStoneButton(
+                        text = "Klasörde Bul",
+                        onClick = onDeepScanFolder,
+                        enabled = !controller.isBusy,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (controller.hasBaseAssets) {
+                    PvzStoneButton(
+                        text = "Görsel & Bitki Sprite Paketi Dışa Aktar",
+                        onClick = { showUiExportDialog = true },
+                        enabled = !controller.isBusy,
+                        accentLime = true,
+                        leadingAsset = PvzAssetKey.ALMANAC,
+                        leadingVector = Icons.Default.Image,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextButton(onClick = onRunCompat, enabled = !controller.isBusy) {
+                        Text(
+                            "Steam / Çok-Dilli GOTY Uyumluluk Yamasını Kontrol Et",
+                            color = PvzColors.TwilightPurple,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = onAutoScanDevice,
-                    enabled = !controller.isBusy,
-                    border = BorderStroke(1.dp, PvzColors.StoneBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = PvzColors.GrassBright)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Cihazda Tara", color = PvzColors.ParchmentCream)
-                }
-                OutlinedButton(
-                    onClick = onDeepScanFolder,
-                    enabled = !controller.isBusy,
-                    border = BorderStroke(1.dp, PvzColors.StoneBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Klasörde Bul", color = PvzColors.ParchmentCream)
-                }
-            }
-            if (controller.hasBaseAssets) {
-                OutlinedButton(
-                    onClick = { showUiExportDialog = true },
-                    enabled = !controller.isBusy,
-                    border = BorderStroke(1.dp, PvzColors.GrassBright.copy(alpha = 0.65f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Image, contentDescription = null, tint = PvzColors.SunGold)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Oyun Görselleri & Bitki Sprite'larını Dışa Aktar", color = PvzColors.ParchmentCream)
-                }
-                TextButton(onClick = onRunCompat, enabled = !controller.isBusy) {
-                    Text("Steam / Çok-Dilli GOTY Uyumluluk Yamasını Kontrol Et", color = PvzColors.SunGold)
+
+            if (controller.resolveReport.errors.isNotEmpty() || controller.conflicts.isNotEmpty()) {
+                PvzStonePlaque(warning = true) {
+                    Text("Mod Uyarıları & Örtüşmeler", fontWeight = FontWeight.Black, color = PvzColors.InkOutline)
+                    controller.resolveReport.errors.take(5).forEach {
+                        Text("• $it", fontSize = 12.sp, color = PvzColors.DangerRed, fontWeight = FontWeight.SemiBold)
+                    }
+                    controller.conflicts.take(5).forEach {
+                        Text(
+                            "• Örtüşme: ${it.virtualPath} (kazanan: ${it.winnerModId})",
+                            fontSize = 12.sp,
+                            color = PvzColors.InkOutline
+                        )
+                    }
                 }
             }
         }
+        Spacer(Modifier.height(4.dp))
+    }
 
-        if (showUiExportDialog) {
-            UiAssetsExportDialog(
-                onDismiss = { showUiExportDialog = false },
-                onSelectScope = { scope ->
-                    showUiExportDialog = false
-                    onExportUiAssets(scope)
-                }
-            )
-        }
+    if (showUiExportDialog) {
+        UiAssetsExportDialog(
+            onDismiss = { showUiExportDialog = false },
+            onSelectScope = { scope ->
+                showUiExportDialog = false
+                onExportUiAssets(scope)
+            }
+        )
+    }
 
-        controller.lastScanResult?.let { scan ->
-            AlertDialog(
-                onDismissRequest = { controller.lastScanResult = null },
-                containerColor = PvzColors.DeepMossSurface,
-                title = { Text("Otomatik PvZ Veri Tarama Sonucu", color = PvzColors.SunGold, fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        scan.notes.forEach { note ->
-                            Text(note, style = MaterialTheme.typography.bodySmall, color = PvzColors.ParchmentCream)
-                        }
-                        if (scan.candidates.isNotEmpty()) {
-                            HorizontalDivider(color = PvzColors.StoneBorder)
-                            scan.candidates.forEach { src ->
-                                PvzGardenCard(containerColor = PvzColors.LawnCardAlt) {
-                                    Text(src.label, fontWeight = FontWeight.Bold, color = PvzColors.ParchmentCream)
-                                    Text(src.detail, style = MaterialTheme.typography.bodySmall, color = PvzColors.LeafMuted)
-                                    Button(
-                                        onClick = { onImportDetectedSource(src) },
-                                        enabled = !controller.isBusy,
-                                        colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction)
-                                    ) {
-                                        Text("İçe Aktar")
-                                    }
-                                }
+    controller.lastScanResult?.let { scan ->
+        AlertDialog(
+            onDismissRequest = { controller.lastScanResult = null },
+            containerColor = PvzColors.StoneLight,
+            title = { Text("PvZ Veri Tarama Sonucu", color = PvzColors.InkOutline, fontWeight = FontWeight.Black) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    scan.notes.forEach { note ->
+                        Text(note, fontSize = 12.5.sp, color = PvzColors.InkOutline)
+                    }
+                    if (scan.candidates.isNotEmpty()) {
+                        HorizontalDivider(color = PvzColors.StoneDark)
+                        scan.candidates.forEach { src ->
+                            PvzStonePlaque(highlighted = true) {
+                                Text(src.label, fontWeight = FontWeight.Bold, color = PvzColors.InkOutline)
+                                Text(src.detail, fontSize = 11.5.sp, color = PvzColors.InkMuted)
+                                PvzStoneButton(
+                                    text = "İçe Aktar",
+                                    onClick = { onImportDetectedSource(src) },
+                                    enabled = !controller.isBusy,
+                                    accentLime = true
+                                )
                             }
                         }
                     }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            controller.lastScanResult = null
-                            onDeepScanFolder()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction)
-                    ) { Text("Klasör Seç & Derin Tara") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { controller.lastScanResult = null }) { Text("Kapat") }
                 }
-            )
-        }
-
-        // Quick Diagnostics Card
-        if (controller.resolveReport.errors.isNotEmpty() || controller.conflicts.isNotEmpty()) {
-            PvzGardenCard(
-                containerColor = PvzColors.WarningBg,
-                borderColor = PvzColors.WarningAmber.copy(alpha = 0.7f)
-            ) {
-                Text("Mod Uyarıları & Örtüşmeler", fontWeight = FontWeight.Bold, color = PvzColors.SunGold)
-                controller.resolveReport.errors.take(5).forEach {
-                    Text("• $it", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF9E99))
-                }
-                controller.conflicts.take(5).forEach {
-                    Text(
-                        "• Örtüşme: ${it.virtualPath} (kazanan: ${it.winnerModId})",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PvzColors.ParchmentCream
-                    )
+            },
+            confirmButton = {
+                PvzStoneButton(
+                    text = "Klasör Seç & Tara",
+                    onClick = {
+                        controller.lastScanResult = null
+                        onDeepScanFolder()
+                    },
+                    accentLime = true
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { controller.lastScanResult = null }) {
+                    Text("Kapat", color = PvzColors.InkOutline, fontWeight = FontWeight.Bold)
                 }
             }
-        }
+        )
     }
 }
 
@@ -419,6 +460,7 @@ fun ModsTab(
     onPickModZip: () -> Unit,
     onInstallModUrl: (String) -> Unit
 ) {
+    val pakTick = controller.pakAssetsVersion
     var query by remember { mutableStateOf("") }
     var editingConfigMod by remember { mutableStateOf<InstalledMod?>(null) }
     var deletingMod by remember { mutableStateOf<InstalledMod?>(null) }
@@ -448,138 +490,166 @@ fun ModsTab(
             .sortedWith(compareBy({ orderRank[normalizeModId(it.manifest.uniqueId)] ?: 99999 }, { it.manifest.displayName().lowercase() }))
     }
 
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PvzWoodPlankHeader(
-            title = "Mod Bahçesi",
-            subtitle = "${controller.resolveReport.orderedLoaded.size} aktif • ${controller.installedMods.size} kurulu mod"
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        PvzGravestoneArchHeader(
+            profileName = "Mod Almanağı",
+            activeMods = controller.resolveReport.orderedLoaded.size,
+            totalMods = controller.installedMods.size,
+            hasBaseAssets = controller.hasBaseAssets
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = onPickModZip,
-                enabled = !controller.isBusy,
-                colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction, contentColor = Color.White),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text(".pvzmod / .zip")
+        PvzGravestoneBody(modifier = Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                PvzStoneButton(
+                    text = ".pvzmod / .zip",
+                    onClick = onPickModZip,
+                    enabled = !controller.isBusy,
+                    accentLime = true,
+                    leadingVector = Icons.Default.Add,
+                    modifier = Modifier.weight(1f)
+                )
+                PvzStoneButton(
+                    text = "URL / GitHub",
+                    onClick = { showUrlDialog = true },
+                    enabled = !controller.isBusy,
+                    accentTurquoise = true,
+                    leadingVector = Icons.Default.CloudDownload,
+                    modifier = Modifier.weight(1f)
+                )
             }
-            Button(
-                onClick = { showUrlDialog = true },
-                enabled = !controller.isBusy,
-                colors = ButtonDefaults.buttonColors(containerColor = PvzColors.WoodMid, contentColor = PvzColors.ParchmentCream),
-                modifier = Modifier.weight(1f)
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Default.CloudDownload, contentDescription = null, tint = PvzColors.SunGold)
-                Spacer(Modifier.width(4.dp))
-                Text("URL / GitHub")
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Mod ara...") },
+                    singleLine = true,
+                    colors = pvzStoneTextFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                PvzStoneButton(
+                    text = "Yerleşikler",
+                    onClick = { controller.restoreBuiltinMods() },
+                    enabled = !controller.isBusy
+                )
             }
-        }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text("Mod ara...") },
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
-            OutlinedButton(
-                onClick = { controller.restoreBuiltinMods() },
-                enabled = !controller.isBusy,
-                border = BorderStroke(1.dp, PvzColors.WoodBorder)
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Yerleşikler", color = PvzColors.SunGold)
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(orderedMods, key = { it.manifest.uniqueId }) { mod ->
-                val normId = normalizeModId(mod.manifest.uniqueId)
-                val (status, reason) = statusById[normId] ?: (ResolveStatus.DISABLED to "")
-                val enabled = status != ResolveStatus.DISABLED
-                val hasResolveErr = status != ResolveStatus.LOADED && status != ResolveStatus.DISABLED
-
-                PvzGardenCard(
-                    containerColor = if (hasResolveErr) PvzColors.DangerBg else if (enabled) PvzColors.LawnCardBg else PvzColors.StoneSurface.copy(alpha = 0.72f),
-                    borderColor = when {
-                        hasResolveErr -> PvzColors.DangerRed
-                        enabled -> PvzColors.GrassBright.copy(alpha = 0.55f)
-                        else -> PvzColors.StoneBorder.copy(alpha = 0.5f)
+                items(orderedMods, key = { it.manifest.uniqueId }) { mod ->
+                    val normId = normalizeModId(mod.manifest.uniqueId)
+                    val (status, reason) = statusById[normId] ?: (ResolveStatus.DISABLED to "")
+                    val enabled = status != ResolveStatus.DISABLED
+                    val hasResolveErr = status != ResolveStatus.LOADED && status != ResolveStatus.DISABLED
+                    val iconBmp = remember(mod.rootPath, pakTick) {
+                        PvzPakAssetCache.getModIcon(mod.rootPath)
+                            ?: PvzPakAssetCache.pickFallbackIconForMod(mod.manifest.uniqueId, mod.manifest.tags)
                     }
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
+
+                    PvzStonePlaque(highlighted = enabled && !hasResolveErr, danger = hasResolveErr) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PvzRealIcon(
+                                assetKey = PvzAssetKey.PEASHOOTER_ICON,
+                                customBitmap = iconBmp,
+                                fallbackVector = Icons.Default.Extension,
+                                modifier = Modifier.size(38.dp)
+                            )
+                            Box(
+                                Modifier
+                                    .width(1.5.dp)
+                                    .height(34.dp)
+                                    .background(PvzColors.StoneDark.copy(alpha = 0.45f))
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        mod.manifest.displayName(),
+                                        color = PvzColors.InkOutline,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 14.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (hasResolveErr) {
+                                        PvzStatusPill("Sorunlu", PvzColors.DangerRed)
+                                    }
+                                }
                                 Text(
-                                    mod.manifest.displayName(),
-                                    color = PvzColors.ParchmentCream,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 15.sp
-                                )
-                                PvzStatusPill(
-                                    text = when {
-                                        hasResolveErr -> "Sorunlu"
-                                        enabled -> "Aktif"
-                                        else -> "Kapalı"
-                                    },
-                                    bgColor = when {
-                                        hasResolveErr -> PvzColors.DangerRed
-                                        enabled -> PvzColors.GrassDeep
-                                        else -> PvzColors.StoneSurface
-                                    },
-                                    textColor = if (enabled) PvzColors.GrassBright else PvzColors.ParchmentCream
+                                    "${mod.manifest.uniqueId} • v${mod.manifest.version} • ${mod.manifest.author}",
+                                    color = PvzColors.InkMuted,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                "${mod.manifest.uniqueId} • v${mod.manifest.version} • ${mod.manifest.author}",
-                                color = PvzColors.LeafMuted,
-                                style = MaterialTheme.typography.bodySmall
+                            PvzStoneCheckbox(
+                                checked = enabled,
+                                onCheckedChange = { controller.toggleModEnabled(mod.manifest.uniqueId, it) }
                             )
                         }
-                        Switch(
-                            checked = enabled,
-                            onCheckedChange = { controller.toggleModEnabled(mod.manifest.uniqueId, it) },
-                            colors = pvzSwitchColors()
-                        )
-                    }
-                    if (mod.manifest.description.isNotBlank()) {
-                        Text(
-                            mod.manifest.description,
-                            color = PvzColors.ParchmentCream.copy(alpha = 0.88f),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    if (reason.isNotBlank() && hasResolveErr) {
-                        Text(reason, color = Color(0xFFFF9E99), style = MaterialTheme.typography.bodySmall)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        IconButton(onClick = { controller.moveModOrder(mod.manifest.uniqueId, -1) }) {
-                            Icon(Icons.Default.ArrowUpward, contentDescription = "Yukarı", tint = PvzColors.ParchmentCream)
+
+                        if (mod.manifest.description.isNotBlank()) {
+                            Text(
+                                mod.manifest.description,
+                                color = PvzColors.InkOutline.copy(alpha = 0.85f),
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
                         }
-                        IconButton(onClick = { controller.moveModOrder(mod.manifest.uniqueId, +1) }) {
-                            Icon(Icons.Default.ArrowDownward, contentDescription = "Aşağı", tint = PvzColors.ParchmentCream)
+                        if (reason.isNotBlank() && hasResolveErr) {
+                            Text(reason, color = PvzColors.DangerRed, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
-                        if (mod.hasConfigSchema) {
-                            OutlinedButton(
-                                onClick = { editingConfigMod = mod },
-                                border = BorderStroke(1.dp, PvzColors.WoodBorder)
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            IconButton(
+                                onClick = { controller.moveModOrder(mod.manifest.uniqueId, -1) },
+                                modifier = Modifier.size(34.dp)
                             ) {
-                                Icon(Icons.Default.Settings, contentDescription = null, tint = PvzColors.SunGold, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Ayarlar", color = PvzColors.ParchmentCream)
+                                Icon(Icons.Default.ArrowUpward, contentDescription = "Yukarı", tint = PvzColors.InkOutline)
                             }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { deletingMod = mod }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Sil", tint = PvzColors.DangerRed)
+                            IconButton(
+                                onClick = { controller.moveModOrder(mod.manifest.uniqueId, +1) },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(Icons.Default.ArrowDownward, contentDescription = "Aşağı", tint = PvzColors.InkOutline)
+                            }
+                            if (mod.hasConfigSchema) {
+                                PvzStoneButton(
+                                    text = "Ayarlar",
+                                    onClick = { editingConfigMod = mod },
+                                    accentTurquoise = true,
+                                    leadingVector = Icons.Default.Settings,
+                                    modifier = Modifier.height(34.dp)
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            IconButton(
+                                onClick = { deletingMod = mod },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(Icons.Default.Delete, contentDescription = "Sil", tint = PvzColors.DangerRed)
+                            }
                         }
                     }
                 }
@@ -590,25 +660,28 @@ fun ModsTab(
     deletingMod?.let { target ->
         AlertDialog(
             onDismissRequest = { deletingMod = null },
-            containerColor = PvzColors.DeepMossSurface,
-            title = { Text("Modu Sil?", color = PvzColors.SunGold, fontWeight = FontWeight.Bold) },
+            containerColor = PvzColors.StoneLight,
+            title = { Text("Modu Sil?", color = PvzColors.InkOutline, fontWeight = FontWeight.Black) },
             text = {
                 Text(
-                    "'${target.manifest.displayName()}' (${target.manifest.uniqueId}) cihazdan kalıcı olarak silinecek. Devam edilsin mi?",
-                    color = PvzColors.ParchmentCream
+                    "'${target.manifest.displayName()}' (${target.manifest.uniqueId}) cihazdan kalıcı olarak silinecek.",
+                    color = PvzColors.InkOutline
                 )
             },
             confirmButton = {
-                Button(
+                PvzStoneButton(
+                    text = "Sil",
                     onClick = {
                         controller.deleteMod(target.manifest.uniqueId)
                         deletingMod = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PvzColors.DangerRed)
-                ) { Text("Sil") }
+                    accentDanger = true
+                )
             },
             dismissButton = {
-                TextButton(onClick = { deletingMod = null }) { Text("İptal") }
+                TextButton(onClick = { deletingMod = null }) {
+                    Text("İptal", color = PvzColors.InkOutline, fontWeight = FontWeight.Bold)
+                }
             }
         )
     }
@@ -616,33 +689,35 @@ fun ModsTab(
     if (showUrlDialog) {
         AlertDialog(
             onDismissRequest = { showUrlDialog = false },
-            containerColor = PvzColors.DeepMossSurface,
-            title = { Text("URL veya GitHub'dan Mod İndir", color = PvzColors.SunGold, fontWeight = FontWeight.Bold) },
+            containerColor = PvzColors.StoneLight,
+            title = { Text("URL veya GitHub'dan Mod İndir", color = PvzColors.InkOutline, fontWeight = FontWeight.Black) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Doğrudan .pvzmod / .zip bağlantısı veya bir GitHub repo linki yapıştır. GitHub'daki son sürüm otomatik bulunup kurulur.",
-                        color = PvzColors.LeafMuted,
-                        style = MaterialTheme.typography.bodySmall
+                        "Doğrudan .pvzmod / .zip linki veya GitHub repo bağlantısı yapıştır.",
+                        color = PvzColors.InkMuted,
+                        fontSize = 12.sp
                     )
                     OutlinedTextField(
                         value = urlInput,
                         onValueChange = { urlInput = it },
                         label = { Text("https://...") },
                         singleLine = true,
+                        colors = pvzStoneTextFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                         trailingIcon = {
                             IconButton(onClick = {
                                 clipboard.getText()?.text?.trim()?.let { urlInput = it }
                             }) {
-                                Icon(Icons.Default.ContentPaste, contentDescription = "Yapıştır", tint = PvzColors.SunGold)
+                                Icon(Icons.Default.ContentPaste, contentDescription = "Yapıştır", tint = PvzColors.TwilightPurple)
                             }
                         }
                     )
                 }
             },
             confirmButton = {
-                Button(
+                PvzStoneButton(
+                    text = "İndir & Kur",
                     onClick = {
                         val target = urlInput.trim()
                         showUrlDialog = false
@@ -652,11 +727,13 @@ fun ModsTab(
                         }
                     },
                     enabled = urlInput.isNotBlank() && !controller.isBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction)
-                ) { Text("İndir ve Kur") }
+                    accentLime = true
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showUrlDialog = false }) { Text("İptal") }
+                TextButton(onClick = { showUrlDialog = false }) {
+                    Text("İptal", color = PvzColors.InkOutline, fontWeight = FontWeight.Bold)
+                }
             }
         )
     }
@@ -697,12 +774,12 @@ private fun GmcmConfigDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = PvzColors.DeepMossSurface,
+        containerColor = PvzColors.StoneLight,
         title = {
             Text(
                 schema.title.ifBlank { "${mod.manifest.displayName()} Ayarları" },
-                color = PvzColors.SunGold,
-                fontWeight = FontWeight.ExtraBold
+                color = PvzColors.InkOutline,
+                fontWeight = FontWeight.Black
             )
         },
         text = {
@@ -717,14 +794,14 @@ private fun GmcmConfigDialog(
                             val checked = values[field.key]?.jsonPrimitive?.booleanOrNull ?: false
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(label, fontWeight = FontWeight.Medium, color = PvzColors.ParchmentCream)
+                                    Text(label, fontWeight = FontWeight.Bold, color = PvzColors.InkOutline)
                                     if (field.description.isNotBlank())
-                                        Text(field.description, style = MaterialTheme.typography.bodySmall, color = PvzColors.LeafMuted)
+                                        Text(field.description, fontSize = 11.5.sp, color = PvzColors.InkMuted)
                                 }
-                                Switch(
+                                PvzStoneCheckbox(
                                     checked = checked,
                                     onCheckedChange = { values[field.key] = JsonPrimitive(it) },
-                                    colors = pvzSwitchColors()
+                                    size = 32.dp
                                 )
                             }
                         }
@@ -736,15 +813,16 @@ private fun GmcmConfigDialog(
                             Column {
                                 val displayVal = if (field.type.lowercase() == "int") cur.roundToInt().toString()
                                 else String.format("%.2f", cur)
-                                Text("$label: $displayVal", fontWeight = FontWeight.Medium, color = PvzColors.ParchmentCream)
+                                Text("$label: $displayVal", fontWeight = FontWeight.Bold, color = PvzColors.InkOutline)
                                 if (field.description.isNotBlank())
-                                    Text(field.description, style = MaterialTheme.typography.bodySmall, color = PvzColors.LeafMuted)
+                                    Text(field.description, fontSize = 11.5.sp, color = PvzColors.InkMuted)
                                 Slider(
                                     value = cur,
                                     valueRange = min..max,
                                     colors = SliderDefaults.colors(
-                                        thumbColor = PvzColors.SunGold,
-                                        activeTrackColor = PvzColors.GrassBright
+                                        thumbColor = PvzColors.WoodMid,
+                                        activeTrackColor = PvzColors.AcidLimeDeep,
+                                        inactiveTrackColor = PvzColors.StoneDark
                                     ),
                                     onValueChange = { v ->
                                         values[field.key] = if (field.type.lowercase() == "int")
@@ -756,9 +834,9 @@ private fun GmcmConfigDialog(
                         "enum" -> {
                             val cur = values[field.key]?.jsonPrimitive?.content ?: field.options.firstOrNull().orEmpty()
                             Column {
-                                Text(label, fontWeight = FontWeight.Medium, color = PvzColors.ParchmentCream)
+                                Text(label, fontWeight = FontWeight.Bold, color = PvzColors.InkOutline)
                                 if (field.description.isNotBlank())
-                                    Text(field.description, style = MaterialTheme.typography.bodySmall, color = PvzColors.LeafMuted)
+                                    Text(field.description, fontSize = 11.5.sp, color = PvzColors.InkMuted)
                                 Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -767,8 +845,8 @@ private fun GmcmConfigDialog(
                                         FilterChip(
                                             selected = opt == cur,
                                             onClick = { values[field.key] = JsonPrimitive(opt) },
-                                            label = { Text(opt) },
-                                            colors = pvzChipColors()
+                                            label = { Text(opt, fontWeight = FontWeight.Bold) },
+                                            colors = stoneFilterChipColors()
                                         )
                                     }
                                 }
@@ -781,26 +859,28 @@ private fun GmcmConfigDialog(
                                 onValueChange = { values[field.key] = JsonPrimitive(it) },
                                 label = { Text(label) },
                                 singleLine = true,
+                                colors = pvzStoneTextFieldColors(),
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
-                    HorizontalDivider(color = PvzColors.StoneBorder.copy(alpha = 0.5f))
+                    HorizontalDivider(color = PvzColors.StoneDark.copy(alpha = 0.4f))
                 }
             }
         },
         confirmButton = {
-            Button(
+            PvzStoneButton(
+                text = "Kaydet",
                 onClick = { onSave(JsonObject(values.toMap())) },
-                colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction)
-            ) { Text("Kaydet") }
+                accentLime = true
+            )
         },
         dismissButton = {
             Row {
                 TextButton(onClick = {
                     for (f in schema.fields) f.default?.let { values[f.key] = it }
-                }) { Text("Sıfırla", color = PvzColors.SunGold) }
-                TextButton(onClick = onDismiss) { Text("İptal") }
+                }) { Text("Sıfırla", color = PvzColors.TwilightPurple, fontWeight = FontWeight.Bold) }
+                TextButton(onClick = onDismiss) { Text("İptal", color = PvzColors.InkOutline) }
             }
         }
     )
@@ -818,97 +898,110 @@ fun ProfilesTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        PvzWoodPlankHeader(
-            title = "Profiller ve İzole Kayıtlar",
-            subtitle = "Her profilin kendi mod listesi, ayarları ve ayrı userdata/ klasörü vardır"
+        PvzGravestoneArchHeader(
+            profileName = "Profiller & Kayıtlar",
+            activeMods = controller.resolveReport.orderedLoaded.size,
+            totalMods = controller.installedMods.size,
+            hasBaseAssets = controller.hasBaseAssets
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = newName,
-                onValueChange = { newName = it },
-                label = { Text("Yeni profil adı (ör: Kaos Paketi)") },
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
-            Button(
-                onClick = {
-                    controller.createProfile(newName, cloneFromCurrent = true)
-                    newName = ""
-                },
-                enabled = newName.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction)
-            ) { Text("Oluştur") }
-        }
+        PvzGravestoneBody {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("Yeni profil adı (ör: Kaos)") },
+                    singleLine = true,
+                    colors = pvzStoneTextFieldColors(),
+                    modifier = Modifier.weight(1f)
+                )
+                PvzStoneButton(
+                    text = "Oluştur",
+                    onClick = {
+                        controller.createProfile(newName, cloneFromCurrent = true)
+                        newName = ""
+                    },
+                    enabled = newName.isNotBlank(),
+                    accentLime = true
+                )
+            }
 
-        for (p in controller.profiles) {
-            val isActive = p.profileId == controller.activeProfile.profileId
-            PvzGardenCard(
-                containerColor = if (isActive) PvzColors.GrassDeep.copy(alpha = 0.72f) else PvzColors.LawnCardBg,
-                borderColor = if (isActive) PvzColors.GrassBright else PvzColors.StoneBorder
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(p.displayName, fontWeight = FontWeight.ExtraBold, color = PvzColors.ParchmentCream)
-                        Text(
-                            if (p.vanillaMode) "Saf Vanilya (Modsuz)"
-                            else "ID: ${p.profileId}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PvzColors.LeafMuted
+            for (p in controller.profiles) {
+                val isActive = p.profileId == controller.activeProfile.profileId
+                PvzStonePlaque(highlighted = isActive) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        PvzRealIcon(
+                            assetKey = if (p.vanillaMode) PvzAssetKey.SUN_ICON else PvzAssetKey.SHOVEL,
+                            fallbackVector = Icons.Default.Extension,
+                            modifier = Modifier.size(32.dp)
                         )
-                    }
-                    if (!isActive) {
-                        Button(
-                            onClick = { controller.selectProfile(p.profileId) },
-                            colors = ButtonDefaults.buttonColors(containerColor = PvzColors.WoodMid, contentColor = PvzColors.ParchmentCream)
-                        ) { Text("Seç") }
-                    } else {
-                        PvzStatusPill(text = "✓ Aktif", bgColor = PvzColors.GrassAction)
-                    }
-                    if (p.profileId != "default" && p.profileId != "vanilla") {
-                        IconButton(onClick = { controller.deleteProfile(p.profileId) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Sil", tint = PvzColors.DangerRed)
+                        Column(Modifier.weight(1f)) {
+                            Text(p.displayName, fontWeight = FontWeight.Black, color = PvzColors.InkOutline, fontSize = 14.5.sp)
+                            Text(
+                                if (p.vanillaMode) "Saf Vanilya (Modsuz)" else "ID: ${p.profileId}",
+                                fontSize = 11.5.sp,
+                                color = PvzColors.InkMuted
+                            )
+                        }
+                        if (!isActive) {
+                            PvzStoneButton(
+                                text = "Seç",
+                                onClick = { controller.selectProfile(p.profileId) },
+                                accentTurquoise = true,
+                                modifier = Modifier.height(34.dp)
+                            )
+                        } else {
+                            PvzStatusPill("✓ AKTİF", PvzColors.AcidLime, PvzColors.InkOutline)
+                        }
+                        if (p.profileId != "default" && p.profileId != "vanilla") {
+                            IconButton(onClick = { controller.deleteProfile(p.profileId) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Sil", tint = PvzColors.DangerRed)
+                            }
                         }
                     }
                 }
             }
-        }
 
-        PvzWoodCard {
-            Text(
-                "Aktif Profil Kayıtları (${controller.activeProfile.displayName})",
-                fontWeight = FontWeight.ExtraBold,
-                color = PvzColors.SunGold
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onExportSaves,
-                    colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction),
-                    modifier = Modifier.weight(1f)
-                ) { Text("Kayıt Yedekle (ZIP)") }
-                OutlinedButton(
-                    onClick = onImportSaves,
-                    border = BorderStroke(1.dp, PvzColors.WoodBorder),
-                    modifier = Modifier.weight(1f)
-                ) { Text("Kayıt Yükle (ZIP)", color = PvzColors.ParchmentCream) }
-            }
-            if (controller.saveSummaries.isEmpty()) {
-                Text("Henüz .v4 bölüm kaydı bulunamadı.", style = MaterialTheme.typography.bodySmall, color = PvzColors.LeafMuted)
-            } else {
-                for (s in controller.saveSummaries) {
-                    Text(
-                        "• ${s.fileName} (${s.sizeBytes / 1024} KB) • CRC: ${if (s.crcValid) "OK" else "BOZUK"} • Modlar: ${
-                            if (s.modIds.isEmpty()) "Vanilya" else s.modIds.joinToString()
-                        }",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PvzColors.ParchmentCream
+            PvzStonePlaque {
+                Text(
+                    "Aktif Profil Kayıtları (${controller.activeProfile.displayName})",
+                    fontWeight = FontWeight.Black,
+                    color = PvzColors.InkOutline,
+                    fontSize = 14.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PvzStoneButton(
+                        text = "Yedekle (ZIP)",
+                        onClick = onExportSaves,
+                        accentLime = true,
+                        modifier = Modifier.weight(1f)
                     )
+                    PvzStoneButton(
+                        text = "Yükle (ZIP)",
+                        onClick = onImportSaves,
+                        accentTurquoise = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (controller.saveSummaries.isEmpty()) {
+                    Text("Henüz .v4 bölüm kaydı bulunamadı.", fontSize = 12.sp, color = PvzColors.InkMuted)
+                } else {
+                    for (s in controller.saveSummaries) {
+                        Text(
+                            "• ${s.fileName} (${s.sizeBytes / 1024} KB) • CRC: ${if (s.crcValid) "OK" else "BOZUK"} • Modlar: ${
+                                if (s.modIds.isEmpty()) "Vanilya" else s.modIds.joinToString()
+                            }",
+                            fontSize = 11.5.sp,
+                            color = PvzColors.InkOutline
+                        )
+                    }
                 }
             }
         }
@@ -957,96 +1050,103 @@ end)
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        PvzWoodPlankHeader(
-            title = "Mod Stüdyosu (Telefonda Mod Yap)",
-            subtitle = "Görsel şablon çıkar, istatistik/füzyon ve Lua modu oluştur"
+        PvzGravestoneArchHeader(
+            profileName = "Mod Stüdyosu",
+            activeMods = controller.resolveReport.orderedLoaded.size,
+            totalMods = controller.installedMods.size,
+            hasBaseAssets = controller.hasBaseAssets
         )
 
-        if (controller.hasBaseAssets) {
-            PvzWoodCard {
-                Text("Görsel / Bitki Sprite & AI Şablonu Dışa Aktar", fontWeight = FontWeight.ExtraBold, color = PvzColors.SunGold)
-                Text(
-                    "Kendi main.pak dosyandan ana menü butonlarını veya 49+ bitkinin tüm şeffaf parçalarını + piksel ölçü haritasını + örnek AI SpriteSheet şablonlarını .pvzmod.zip olarak çıkar.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PvzColors.LeafMuted
+        PvzGravestoneBody {
+            if (controller.hasBaseAssets) {
+                PvzStonePlaque(highlighted = true) {
+                    Text("Görsel / Bitki Sprite & AI Şablonu Dışa Aktar", fontWeight = FontWeight.Black, color = PvzColors.InkOutline)
+                    Text(
+                        "main.pak'tan ana menü butonlarını veya 49+ bitkinin şeffaf parçalarını + piksel haritasını .pvzmod.zip olarak çıkar.",
+                        fontSize = 11.5.sp,
+                        color = PvzColors.InkMuted
+                    )
+                    PvzStoneButton(
+                        text = "Görsel & Bitki Sprite Paketi Dışa Aktar",
+                        onClick = { showUiExportDialog = true },
+                        enabled = !controller.isBusy,
+                        accentLime = true,
+                        leadingAsset = PvzAssetKey.ALMANAC,
+                        leadingVector = Icons.Default.Image,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (showUiExportDialog) {
+                UiAssetsExportDialog(
+                    onDismiss = { showUiExportDialog = false },
+                    onSelectScope = { scope ->
+                        showUiExportDialog = false
+                        onExportUiAssets(scope)
+                    }
                 )
-                Button(
-                    onClick = { showUiExportDialog = true },
-                    enabled = !controller.isBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Image, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Görsel & Bitki Sprite Paketi Dışa Aktar")
+            }
+
+            PvzStonePlaque {
+                OutlinedTextField(value = modName, onValueChange = { modName = it }, label = { Text("Mod Adı") }, singleLine = true, colors = pvzStoneTextFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = modId, onValueChange = { modId = it }, label = { Text("Benzersiz ID (ör: oyuncu.supermod)") }, singleLine = true, colors = pvzStoneTextFieldColors(), modifier = Modifier.fillMaxWidth())
+            }
+
+            PvzStonePlaque {
+                Text("1. Bitki İstatistik Değişikliği (JSON)", fontWeight = FontWeight.Black, color = PvzColors.InkOutline)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(value = plantKey, onValueChange = { plantKey = it }, label = { Text("Bitki") }, singleLine = true, colors = pvzStoneTextFieldColors(), modifier = Modifier.weight(1.4f))
+                    OutlinedTextField(value = plantCost, onValueChange = { plantCost = it }, label = { Text("Güneş") }, singleLine = true, colors = pvzStoneTextFieldColors(), modifier = Modifier.weight(0.8f))
+                    OutlinedTextField(value = plantHealth, onValueChange = { plantHealth = it }, label = { Text("Can") }, singleLine = true, colors = pvzStoneTextFieldColors(), modifier = Modifier.weight(0.8f))
+                }
+                PvzStoneButton(
+                    text = "+ İstatistik Değişikliği Ekle",
+                    onClick = { tweaks += QuickPlantTweak(plantKey.trim(), plantCost.toIntOrNull(), null, plantHealth.toIntOrNull()) },
+                    accentTurquoise = true
+                )
+                tweaks.forEach { t ->
+                    Text("• ${t.plantKey}: Maliyet=${t.cost ?: "-"}, Can=${t.health ?: "-"}", fontSize = 12.sp, color = PvzColors.InkOutline)
                 }
             }
-        }
 
-        if (showUiExportDialog) {
-            UiAssetsExportDialog(
-                onDismiss = { showUiExportDialog = false },
-                onSelectScope = { scope ->
-                    showUiExportDialog = false
-                    onExportUiAssets(scope)
+            PvzStonePlaque {
+                Text("2. PvZ Füzyon / Hibrit Tarifi", fontWeight = FontWeight.Black, color = PvzColors.InkOutline)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(value = fusionBase, onValueChange = { fusionBase = it }, label = { Text("Taban") }, singleLine = true, colors = pvzStoneTextFieldColors(), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = fusionCatalyst, onValueChange = { fusionCatalyst = it }, label = { Text("+ Üstüne") }, singleLine = true, colors = pvzStoneTextFieldColors(), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = fusionResult, onValueChange = { fusionResult = it }, label = { Text("= Sonuç") }, singleLine = true, colors = pvzStoneTextFieldColors(), modifier = Modifier.weight(1f))
                 }
-            )
-        }
-
-        OutlinedTextField(value = modName, onValueChange = { modName = it }, label = { Text("Mod Adı") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = modId, onValueChange = { modId = it }, label = { Text("Benzersiz ID (ör: oyuncu.supermod)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-
-        PvzGardenCard {
-            Text("1. Bitki İstatistik Değişikliği (JSON)", fontWeight = FontWeight.Bold, color = PvzColors.SunGold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(value = plantKey, onValueChange = { plantKey = it }, label = { Text("Bitki") }, singleLine = true, modifier = Modifier.weight(1.4f))
-                OutlinedTextField(value = plantCost, onValueChange = { plantCost = it }, label = { Text("Güneş") }, singleLine = true, modifier = Modifier.weight(0.8f))
-                OutlinedTextField(value = plantHealth, onValueChange = { plantHealth = it }, label = { Text("Can") }, singleLine = true, modifier = Modifier.weight(0.8f))
+                PvzStoneButton(
+                    text = "+ Füzyon Tarifi Ekle",
+                    onClick = { fusions += QuickFusionSpec("fusion_${fusions.size + 1}", fusionBase.trim(), fusionCatalyst.trim(), fusionResult.trim()) },
+                    accentTurquoise = true
+                )
+                fusions.forEach { f ->
+                    Text("• ${f.basePlant} + ${f.catalystPlant} → ${f.resultPlant}", fontSize = 12.sp, color = PvzColors.InkOutline)
+                }
             }
-            OutlinedButton(
-                onClick = {
-                    tweaks += QuickPlantTweak(plantKey.trim(), plantCost.toIntOrNull(), null, plantHealth.toIntOrNull())
-                },
-                border = BorderStroke(1.dp, PvzColors.WoodBorder)
-            ) { Text("+ İstatistik Değişikliği Ekle", color = PvzColors.ParchmentCream) }
-            tweaks.forEach { t ->
-                Text("• ${t.plantKey}: Maliyet=${t.cost ?: "-"}, Can=${t.health ?: "-"}", style = MaterialTheme.typography.bodySmall, color = PvzColors.ParchmentCream)
-            }
-        }
 
-        PvzGardenCard {
-            Text("2. PvZ Füzyon / Hibrit Tarifi Ekle", fontWeight = FontWeight.Bold, color = PvzColors.SunGold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(value = fusionBase, onValueChange = { fusionBase = it }, label = { Text("Taban") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = fusionCatalyst, onValueChange = { fusionCatalyst = it }, label = { Text("+ Üstüne") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = fusionResult, onValueChange = { fusionResult = it }, label = { Text("= Sonuç") }, singleLine = true, modifier = Modifier.weight(1f))
-            }
-            OutlinedButton(
-                onClick = {
-                    fusions += QuickFusionSpec("fusion_${fusions.size + 1}", fusionBase.trim(), fusionCatalyst.trim(), fusionResult.trim())
-                },
-                border = BorderStroke(1.dp, PvzColors.WoodBorder)
-            ) { Text("+ Füzyon Tarifi Ekle", color = PvzColors.ParchmentCream) }
-            fusions.forEach { f ->
-                Text("• ${f.basePlant} + ${f.catalystPlant} → ${f.resultPlant}", style = MaterialTheme.typography.bodySmall, color = PvzColors.ParchmentCream)
-            }
-        }
-
-        PvzGardenCard {
-            Text("3. Lua Script (Tam Programlanabilir)", fontWeight = FontWeight.Bold, color = PvzColors.SunGold)
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AssistChip(onClick = {
-                    luaCode = """local mod = ...
+            PvzStonePlaque {
+                Text("3. Lua Script (Tam Programlanabilir)", fontWeight = FontWeight.Black, color = PvzColors.InkOutline)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AssistChip(
+                        onClick = {
+                            luaCode = """local mod = ...
 mod.events.on("ZombieDamaged", function(e)
     e.damage = e.damage * 2
 end)
 """
-                }, label = { Text("Şablon: 2x Hasar") })
-                AssistChip(onClick = {
-                    luaCode = """local mod = ...
+                        },
+                        label = { Text("2x Hasar", color = PvzColors.InkOutline, fontWeight = FontWeight.Bold) },
+                        colors = AssistChipDefaults.assistChipColors(containerColor = PvzColors.StoneLightHighlight)
+                    )
+                    AssistChip(
+                        onClick = {
+                            luaCode = """local mod = ...
 mod.events.on("SecondTicked", function()
     local st = mod.board.getState()
     if st.active and not st.paused then
@@ -1054,29 +1154,36 @@ mod.events.on("SecondTicked", function()
     end
 end)
 """
-                }, label = { Text("Şablon: Saniyede +25 Güneş") })
+                        },
+                        label = { Text("Saniyede +25 Güneş", color = PvzColors.InkOutline, fontWeight = FontWeight.Bold) },
+                        colors = AssistChipDefaults.assistChipColors(containerColor = PvzColors.StoneLightHighlight)
+                    )
+                }
+                OutlinedTextField(
+                    value = luaCode,
+                    onValueChange = { luaCode = it },
+                    textStyle = PvzInkTextStyle.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                    minLines = 6,
+                    maxLines = 12,
+                    colors = pvzStoneTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-            OutlinedTextField(
-                value = luaCode,
-                onValueChange = { luaCode = it },
-                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                minLines = 6,
-                maxLines = 12,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = { controller.installStudioMod(buildSpec()) },
-                colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction),
-                modifier = Modifier.weight(1f)
-            ) { Text("Kur & Aktif Et") }
-            OutlinedButton(
-                onClick = { onExportStudioZip(buildSpec()) },
-                border = BorderStroke(1.dp, PvzColors.WoodBorder),
-                modifier = Modifier.weight(1f)
-            ) { Text(".pvzmod Dışa Aktar", color = PvzColors.ParchmentCream) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                PvzStoneButton(
+                    text = "Kur & Aktif Et",
+                    onClick = { controller.installStudioMod(buildSpec()) },
+                    accentLime = true,
+                    modifier = Modifier.weight(1f)
+                )
+                PvzStoneButton(
+                    text = ".pvzmod Dışa Aktar",
+                    onClick = { onExportStudioZip(buildSpec()) },
+                    accentTurquoise = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -1106,96 +1213,119 @@ fun ConsoleTab(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PvzWoodPlankHeader(
-            title = "SMAPI Konsol & Loglar",
-            subtitle = "${filtered.size} / ${controller.logLines.size} satır görüntüleniyor"
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        PvzGravestoneArchHeader(
+            profileName = "SMAPI Günlüğü",
+            activeMods = controller.resolveReport.orderedLoaded.size,
+            totalMods = controller.installedMods.size,
+            hasBaseAssets = controller.hasBaseAssets
         )
 
-        // Share & Export Action Bar (Single .log + Diagnostic .zip + Save + Copy)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Button(
-                onClick = { onShareSingleLog(filtered) },
-                colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction, contentColor = Color.White),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Tekli Paylaş", fontSize = 12.sp)
+        PvzGravestoneBody(modifier = Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                PvzStoneButton(
+                    text = "Tekli Paylaş",
+                    onClick = { onShareSingleLog(filtered) },
+                    accentLime = true,
+                    leadingVector = Icons.Default.Share,
+                    modifier = Modifier.weight(1f)
+                )
+                PvzStoneButton(
+                    text = "ZIP Paylaş",
+                    onClick = onShareLogsZip,
+                    accentTurquoise = true,
+                    leadingVector = Icons.Default.Archive,
+                    modifier = Modifier.weight(1f)
+                )
+                PvzStoneButton(
+                    text = "Kaydet",
+                    onClick = { showSaveMenu = true },
+                    leadingVector = Icons.Default.SaveAlt
+                )
             }
-            Button(
-                onClick = onShareLogsZip,
-                colors = ButtonDefaults.buttonColors(containerColor = PvzColors.WoodMid, contentColor = PvzColors.ParchmentCream),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Archive, contentDescription = null, tint = PvzColors.SunGold, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("ZIP Paylaş", fontSize = 12.sp)
-            }
-            OutlinedButton(
-                onClick = { showSaveMenu = true },
-                border = BorderStroke(1.dp, PvzColors.WoodBorder)
-            ) {
-                Icon(Icons.Default.SaveAlt, contentDescription = "Kaydet", tint = PvzColors.SunGold, modifier = Modifier.size(17.dp))
-            }
-        }
 
-        // Level filter + quick tools
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = filterMode == 0, onClick = { filterMode = 0 }, label = { Text("Tümü") }, colors = pvzChipColors())
-            FilterChip(selected = filterMode == 1, onClick = { filterMode = 1 }, label = { Text("Uyarı+") }, colors = pvzChipColors())
-            FilterChip(selected = filterMode == 2, onClick = { filterMode = 2 }, label = { Text("Hata") }, colors = pvzChipColors())
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { controller.refreshAll() }) {
-                Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = PvzColors.GrassBright)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = filterMode == 0, onClick = { filterMode = 0 }, label = { Text("Tümü", fontWeight = FontWeight.Bold) }, colors = stoneFilterChipColors())
+                FilterChip(selected = filterMode == 1, onClick = { filterMode = 1 }, label = { Text("Uyarı+", fontWeight = FontWeight.Bold) }, colors = stoneFilterChipColors())
+                FilterChip(selected = filterMode == 2, onClick = { filterMode = 2 }, label = { Text("Hata", fontWeight = FontWeight.Bold) }, colors = stoneFilterChipColors())
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { controller.refreshAll() }) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = PvzColors.AcidLime)
+                }
+                IconButton(onClick = {
+                    clipboard.setText(AnnotatedString(filtered.joinToString("\n")))
+                    controller.snackbarMessage = "Loglar panoya kopyalandı."
+                }) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = "Kopyala", tint = PvzColors.MoonTurquoise)
+                }
             }
-            IconButton(onClick = {
-                clipboard.setText(AnnotatedString(filtered.joinToString("\n")))
-                controller.snackbarMessage = "Loglar panoya kopyalandı."
-            }) {
-                Icon(Icons.Default.ContentCopy, contentDescription = "Kopyala", tint = PvzColors.SunGold)
-            }
-        }
 
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            label = { Text("Mod veya metin filtrele (ör: LuaVM, custom.acid)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Mod veya metin ara (ör: LuaVM, custom.acid)") },
+                singleLine = true,
+                colors = pvzStoneTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
 
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF0A120C))
-                .border(BorderStroke(1.5.dp, PvzColors.StoneBorder), RoundedCornerShape(12.dp))
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            if (filtered.isEmpty()) {
-                item {
-                    Text(
-                        "Eşleşen SMAPI log kaydı yok. Oyunu başlattığında renkli mod logları burada görünecek.",
-                        color = PvzColors.LeafMuted,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp
+            // Zombie Note Parchment Log Sheet
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(PvzColors.Parchment)
+                    .border(BorderStroke(2.2.dp, PvzColors.InkOutline), RoundedCornerShape(12.dp))
+            ) {
+                val noteBg = PvzPakAssetCache.get(PvzAssetKey.ZOMBIENOTE)
+                if (noteBg != null) {
+                    Image(
+                        bitmap = remember(noteBg) { noteBg.asImageBitmap() },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.16f,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
-            } else {
-                items(filtered) { line ->
-                    val color = when {
-                        line.contains("ERROR") || line.contains("ALERT") -> Color(0xFFFF7570)
-                        line.contains("WARN") -> PvzColors.SunGold
-                        line.contains("DEBUG") || line.contains("TRACE") -> Color(0xFF90CAF9)
-                        else -> Color(0xFFD8F0DF)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    if (filtered.isEmpty()) {
+                        item {
+                            Text(
+                                "Eşleşen SMAPI log kaydı yok. Oyunu başlattığında renkli mod günlüğü burada görünecek.",
+                                color = PvzColors.InkMuted,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.sp
+                            )
+                        }
+                    } else {
+                        items(filtered) { line ->
+                            val color = when {
+                                line.contains("ERROR") || line.contains("ALERT") -> Color(0xFFB52C27)
+                                line.contains("WARN") -> Color(0xFF9A5B00)
+                                line.contains("DEBUG") || line.contains("TRACE") -> Color(0xFF28538A)
+                                else -> PvzColors.InkOutline
+                            }
+                            Text(
+                                line,
+                                color = color,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (line.contains("ERROR")) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 11.sp,
+                                lineHeight = 14.5.sp
+                            )
+                        }
                     }
-                    Text(line, color = color, fontFamily = FontFamily.Monospace, fontSize = 11.5.sp)
                 }
             }
         }
@@ -1204,36 +1334,40 @@ fun ConsoleTab(
     if (showSaveMenu) {
         AlertDialog(
             onDismissRequest = { showSaveMenu = false },
-            containerColor = PvzColors.DeepMossSurface,
-            title = { Text("Logları Cihaza Kaydet", color = PvzColors.SunGold, fontWeight = FontWeight.Bold) },
+            containerColor = PvzColors.StoneLight,
+            title = { Text("Logları Cihaza Kaydet", color = PvzColors.InkOutline, fontWeight = FontWeight.Black) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Logları tek bir .log metin dosyası ya da tüm mod listesi, profil ve çökme kayıtlarını içeren .zip tanı paketi olarak kaydedebilirsin.",
-                        color = PvzColors.LeafMuted,
-                        style = MaterialTheme.typography.bodySmall
+                        "Tekli .log dosyası veya tüm loglar + profil + mod listesini içeren .zip tanı paketi olarak kaydedebilirsin.",
+                        color = PvzColors.InkMuted,
+                        fontSize = 12.sp
                     )
-                    Button(
+                    PvzStoneButton(
+                        text = "Tekli Log Kaydet (.log)",
                         onClick = {
                             showSaveMenu = false
                             onSaveSingleLog(filtered)
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction),
+                        accentLime = true,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Tekli Log Dosyası Kaydet (.log)") }
-                    Button(
+                    )
+                    PvzStoneButton(
+                        text = "Tam Tanı Paketi Kaydet (.zip)",
                         onClick = {
                             showSaveMenu = false
                             onSaveLogsZip()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = PvzColors.WoodMid, contentColor = PvzColors.ParchmentCream),
+                        accentTurquoise = true,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Tam Tanı Paketi Kaydet (.zip)") }
+                    )
                 }
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showSaveMenu = false }) { Text("Kapat") }
+                TextButton(onClick = { showSaveMenu = false }) {
+                    Text("Kapat", color = PvzColors.InkOutline, fontWeight = FontWeight.Bold)
+                }
             }
         )
     }
@@ -1246,60 +1380,51 @@ private fun UiAssetsExportDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = PvzColors.DeepMossSurface,
-        title = { Text("Görsel & Sprite Şablonu Dışa Aktar", color = PvzColors.SunGold, fontWeight = FontWeight.Bold) },
+        containerColor = PvzColors.StoneLight,
+        title = { Text("Görsel & Sprite Şablonu Dışa Aktar", color = PvzColors.InkOutline, fontWeight = FontWeight.Black) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    "Kendi main.pak dosyandan seçtiğin kategorideki tüm görseller ayrı alpha maskeleriyle birleştirilerek hazır şeffaf 32-bit PNG + rehber ile .pvzmod.zip şablonu olarak kaydedilir.",
-                    color = PvzColors.LeafMuted,
-                    style = MaterialTheme.typography.bodySmall
+                    "main.pak dosyandan seçtiğin kategorideki görseller şeffaf 32-bit PNG + rehber ile .pvzmod.zip şablonu olarak kaydedilir.",
+                    color = PvzColors.InkMuted,
+                    fontSize = 12.sp
                 )
-                HorizontalDivider(color = PvzColors.StoneBorder)
-                Text("Bitki & Karakter Sprite Paketleri (AI Çalışmaları İçin)", fontWeight = FontWeight.Bold, color = PvzColors.ParchmentCream, style = MaterialTheme.typography.labelLarge)
-                Button(
+                HorizontalDivider(color = PvzColors.StoneDark)
+                Text("Bitki & Karakter Sprite Paketleri", fontWeight = FontWeight.Black, color = PvzColors.InkOutline, fontSize = 13.sp)
+                PvzStoneButton(
+                    text = "Tüm Bitkiler + Mermiler & AI Rehberi",
                     onClick = { onSelectScope(UiAssetExportScope.PLANTS_ONLY) },
-                    colors = ButtonDefaults.buttonColors(containerColor = PvzColors.GrassAction),
+                    accentLime = true,
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Tüm Bitkiler + Mermiler & AI Sprite Rehberi")
-                }
-                Text(
-                    "49+ bitkinin tüm şeffaf reanim parçaları, tam piksel ölçü haritası, mermiler, tohum kartları + çalışan örnek AI SpriteSheet'ler ve hazır promptlar.",
-                    color = PvzColors.LeafMuted,
-                    style = MaterialTheme.typography.bodySmall
                 )
-                OutlinedButton(
+                PvzStoneButton(
+                    text = "Tüm Bitkiler + Zombiler (Tam Paket)",
                     onClick = { onSelectScope(UiAssetExportScope.PLANTS_AND_ZOMBIES) },
-                    border = BorderStroke(1.dp, PvzColors.WoodBorder),
+                    accentTurquoise = true,
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Tüm Bitkiler + Zombiler (Tam Karakter Paketi)", color = PvzColors.ParchmentCream)
-                }
-                HorizontalDivider(color = PvzColors.StoneBorder)
-                Text("Menü & Arayüz Çeviri Paketleri", fontWeight = FontWeight.Bold, color = PvzColors.ParchmentCream, style = MaterialTheme.typography.labelLarge)
-                OutlinedButton(
+                )
+                HorizontalDivider(color = PvzColors.StoneDark)
+                Text("Menü & Arayüz Çeviri Paketleri", fontWeight = FontWeight.Black, color = PvzColors.InkOutline, fontSize = 13.sp)
+                PvzStoneButton(
+                    text = "Ana Menü & Banner'lar (Hızlı)",
                     onClick = { onSelectScope(UiAssetExportScope.MAIN_MENU_AND_BANNERS) },
-                    border = BorderStroke(1.dp, PvzColors.StoneBorder),
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Ana Menü & Banner'lar (Hızlı)", color = PvzColors.ParchmentCream)
-                }
-                OutlinedButton(
+                )
+                PvzStoneButton(
+                    text = "Tüm UI, Dükkan, Almanak & Mektuplar",
                     onClick = { onSelectScope(UiAssetExportScope.ALL_UI_AND_NOTES) },
-                    border = BorderStroke(1.dp, PvzColors.StoneBorder),
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Tüm UI, Dükkan, Almanak & Zombi Mektupları", color = PvzColors.ParchmentCream)
-                }
+                )
             }
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("İptal") }
+            TextButton(onClick = onDismiss) {
+                Text("İptal", color = PvzColors.InkOutline, fontWeight = FontWeight.Bold)
+            }
         }
     )
 }

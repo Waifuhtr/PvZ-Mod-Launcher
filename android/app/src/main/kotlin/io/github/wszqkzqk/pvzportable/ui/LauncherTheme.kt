@@ -6,69 +6,77 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * Handcrafted Plants vs. Zombies backyard palette:
- * Night mossy lawn surfaces, carved wood planks, bright sprout greens, and warm sun gold.
- * Intentionally avoids Material You dynamic wallpaper colors so the PvZ identity always shines.
+ * Concept B — "Mor Alacakaranlık & Mezar Taşı" (Purple Twilight & Gravestone)
+ * Authentic 2009 PopCap PvZ stone-and-twilight palette approved by user.
  */
 object PvzColors {
-    val NightLawnBg = Color(0xFF0E1910)
-    val DeepMossSurface = Color(0xFF152518)
-    val LawnCardBg = Color(0xFF1B3020)
-    val LawnCardAlt = Color(0xFF213A26)
-    val LawnTileLight = Color(0xFF27452B)
-    val LawnTileDark = Color(0xFF1D3521)
+    // Twilight Sky & Backdrop
+    val NightIndigo = Color(0xFF201A52)
+    val TwilightPurple = Color(0xFF683DB5)
+    val SunsetPink = Color(0xFFFF719B)
+    val NightDim = Color(0xFF16112C)
 
-    val WoodDark = Color(0xFF3E2411)
-    val WoodMid = Color(0xFF6B3F1D)
-    val WoodLight = Color(0xFF9E6633)
-    val WoodBorder = Color(0xFFB57A3F)
+    // Carved Gravestone Surfaces
+    val StoneLight = Color(0xFFD9D9E6)
+    val StoneLightHighlight = Color(0xFFECECF5)
+    val StoneLightShadow = Color(0xFFB5B8CE)
+    val StoneMid = Color(0xFF8B91AD)
+    val StoneDark = Color(0xFF686E8C)
+    val StoneDeep = Color(0xFF4C516C)
+    val InkOutline = Color(0xFF201B32)
+    val InkMuted = Color(0xFF4A4461)
 
-    val GrassBright = Color(0xFF6CE048)
-    val GrassAction = Color(0xFF3EA82C)
-    val GrassDeep = Color(0xFF245D1C)
+    // Iconic PvZ Accents
+    val AcidLime = Color(0xFFB6F52C)
+    val AcidLimeDeep = Color(0xFF69A817)
+    val MoonTurquoise = Color(0xFF65E8DE)
+    val MoonTurquoiseDeep = Color(0xFF22A69D)
+    val MossGreen = Color(0xFF5D9E2E)
 
-    val SunGold = Color(0xFFFFD444)
-    val SunAmber = Color(0xFFE09E1B)
-    val ParchmentCream = Color(0xFFF5ECD2)
-    val LeafMuted = Color(0xFFB0C8B2)
+    // Wooden SeedBank & Parchment (Used in Loading Screen & Overlay)
+    val WoodDark = Color(0xFF5A2C14)
+    val WoodMid = Color(0xFF874323)
+    val WoodLight = Color(0xFFB86B38)
+    val WoodBorder = Color(0xFF3E1C0A)
+    val SunGold = Color(0xFFFFD632)
+    val Parchment = Color(0xFFFFF0B8)
+    val ParchmentDark = Color(0xFFE7D194)
 
-    val StoneSurface = Color(0xFF242B28)
-    val StoneBorder = Color(0xFF4A5D50)
-
-    val DangerRed = Color(0xFFE0524D)
-    val DangerBg = Color(0xFF3D1918)
-    val WarningAmber = Color(0xFFFFB74D)
-    val WarningBg = Color(0xFF382A12)
+    // Semantic Status
+    val DangerRed = Color(0xFFD93E36)
+    val DangerBg = Color(0xFFF6D2D0)
+    val WarningAmber = Color(0xFFE69118)
+    val WarningBg = Color(0xFFFFECC8)
 }
 
-private val PvzBackyardScheme = darkColorScheme(
-    primary = PvzColors.GrassBright,
-    onPrimary = Color(0xFF0C2607),
-    primaryContainer = PvzColors.GrassDeep,
-    onPrimaryContainer = Color(0xFFD5FBC9),
-    secondary = PvzColors.SunGold,
-    onSecondary = Color(0xFF382400),
-    secondaryContainer = PvzColors.WoodDark,
-    onSecondaryContainer = PvzColors.ParchmentCream,
-    tertiary = PvzColors.WoodLight,
-    onTertiary = PvzColors.ParchmentCream,
-    background = PvzColors.NightLawnBg,
-    onBackground = PvzColors.ParchmentCream,
-    surface = PvzColors.DeepMossSurface,
-    onSurface = PvzColors.ParchmentCream,
-    surfaceVariant = PvzColors.LawnCardBg,
-    onSurfaceVariant = PvzColors.LeafMuted,
-    outline = PvzColors.StoneBorder,
+private val PvzTwilightScheme = darkColorScheme(
+    primary = PvzColors.AcidLime,
+    onPrimary = PvzColors.InkOutline,
+    primaryContainer = PvzColors.StoneDark,
+    onPrimaryContainer = PvzColors.StoneLightHighlight,
+    secondary = PvzColors.MoonTurquoise,
+    onSecondary = PvzColors.InkOutline,
+    secondaryContainer = PvzColors.StoneMid,
+    onSecondaryContainer = PvzColors.InkOutline,
+    tertiary = PvzColors.SunGold,
+    onTertiary = PvzColors.InkOutline,
+    background = PvzColors.NightIndigo,
+    onBackground = PvzColors.StoneLightHighlight,
+    surface = PvzColors.StoneDark,
+    onSurface = PvzColors.InkOutline,
+    surfaceVariant = PvzColors.StoneLight,
+    onSurfaceVariant = PvzColors.InkMuted,
+    outline = PvzColors.InkOutline,
     error = PvzColors.DangerRed,
     onError = Color.White,
     errorContainer = PvzColors.DangerBg,
-    onErrorContainer = Color(0xFFFFD6D4)
+    onErrorContainer = Color(0xFF5D110D)
 )
 
 @Composable
 fun PvzLauncherTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = PvzBackyardScheme,
+        colorScheme = PvzTwilightScheme,
         content = content
     )
 }
