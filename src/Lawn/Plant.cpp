@@ -801,7 +801,7 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
 	if (const auto* aModPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
 		aModPlant && (aModPlant->spriteSheet.Valid() || (aModPlant->isCustom && !aModPlant->UsesModReanim())))
 	{
-		mShootingCounter = 28;
+		mShootingCounter = 34;
 		return true;
 	}
 #endif
@@ -3339,10 +3339,20 @@ void Plant::UpdateShooting()
 	SeedType aShootingRigSeed = mSeedType;
 #ifdef PVZP_MODDING
 	const PvzMod::PlantStatsRecord* aModShootPlant = PvzMod::ModRegistry::Instance().FindPlant(static_cast<int32_t>(mSeedType));
+	const bool aIsSpriteSheetModPlant = aModShootPlant &&
+		(aModShootPlant->spriteSheet.Valid() || (aModShootPlant->isCustom && !aModShootPlant->UsesModReanim()));
 	if (aModShootPlant && aModShootPlant->UsesModReanim() &&
 		aModShootPlant->reanimBaseSeed >= 0 && aModShootPlant->reanimBaseSeed < static_cast<int32_t>(SeedType::NUM_SEED_TYPES))
 	{
 		aShootingRigSeed = static_cast<SeedType>(aModShootPlant->reanimBaseSeed);
+	}
+	if (aIsSpriteSheetModPlant)
+	{
+		// Fire at tick 27 of the 34-tick shoot cycle (mShootingCounter == 7), leaving 7 ticks for clean follow-through,
+		// and NEVER fall through to hidden vanilla Reanimation mLoopCount checks (which caused shoot-pose freezes!).
+		if (mShootingCounter == 7)
+			Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
+		return;
 	}
 #endif
 	if (mSeedType == SeedType::SEED_GLOOMSHROOM)
@@ -4184,7 +4194,7 @@ void Plant::Draw(Graphics* g)
 			aModPlant && aModPlant->spriteSheet.Valid())
 		{
 			uint32_t aTicks = (mShootingCounter > 0)
-				? static_cast<uint32_t>(std::max(0, 28 - mShootingCounter))
+				? static_cast<uint32_t>(std::max(0, 34 - mShootingCounter))
 				: ((IsOnBoard() ? static_cast<uint32_t>(mBoard->mMainCounter) : static_cast<uint32_t>(mApp->mAppCounter))
 					+ static_cast<uint32_t>(mRow * 29 + mPlantCol * 19));
 			std::string_view aClip = (mShootingCounter > 0) ? "shoot" : "idle";

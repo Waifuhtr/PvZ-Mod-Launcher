@@ -51,7 +51,8 @@ enum RenderImageFlags
 	RenderImageFlag_UseA4R4G4B4				=			0x0004,		// images with not too many color gradients work well in this format
 	RenderImageFlag_UseA8R8G8B8				=			0x0008,		// non-alpha images will be stored as R5G6B5 by default so use this option if you want a 32-bit non-alpha image
 	RenderImageFlag_Repeat					=			0x0010,		// use GL_REPEAT sampling for this texture
-	RenderImageFlag_TextureMask				=			0x001F		// mask for flags that affect texture state/layout (excludes transient flags like sanding)
+	RenderImageFlag_Mipmap					=			0x0020,		// generate POT mipmaps for smooth downscaling (HD mod sprites)
+	RenderImageFlag_TextureMask				=			0x003F		// mask for flags that affect texture state/layout (excludes transient flags like sanding)
 };
 
 class MemoryImage : public Image

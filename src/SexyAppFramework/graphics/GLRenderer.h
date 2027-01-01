@@ -42,6 +42,7 @@ struct TextureDataPiece
 	GLuint mTexture;
 	int mWidth, mHeight;
 	GLint mFilter;	// last GL_TEXTURE_*_FILTER applied to mTexture; 0 = unset
+	bool mHasMipmaps = false;
 };
 
 struct GLVertex

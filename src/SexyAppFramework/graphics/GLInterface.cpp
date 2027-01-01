@@ -222,12 +222,14 @@ void TextureData::CreateTextureDimensions(MemoryImage *theImage)
 	}
 
 	const bool aRepeat = (mImageFlags & RenderImageFlag_Repeat) != 0;
+	const bool aWantMipmap = (mImageFlags & RenderImageFlag_Mipmap) != 0;
+	const bool aNeedPot = aRepeat || aWantMipmap;
 	// Single page whenever the image fits in GL_MAX_TEXTURE_SIZE; NPOT storage is valid with CLAMP_TO_EDGE.
 	const int aMaxPiece = (mImageFlags & RenderImageFlag_Use64By64Subdivisions) ? std::min(64, aMaxTex) : aMaxTex;
-	const int aPieceW = aRepeat ? NextPowerOf2Clamped(std::min(aWidth, aMaxPiece), aMaxTex)
-								: std::min(aWidth, aMaxPiece);
-	const int aPieceH = aRepeat ? NextPowerOf2Clamped(std::min(aHeight, aMaxPiece), aMaxTex)
-								: std::min(aHeight, aMaxPiece);
+	const int aPieceW = aNeedPot ? NextPowerOf2Clamped(std::min(aWidth, aMaxPiece), aMaxTex)
+								 : std::min(aWidth, aMaxPiece);
+	const int aPieceH = aNeedPot ? NextPowerOf2Clamped(std::min(aHeight, aMaxPiece), aMaxTex)
+								 : std::min(aHeight, aMaxPiece);
 
 	mTexPieceWidth  = aPieceW;
 	mTexPieceHeight = aPieceH;
@@ -235,19 +237,20 @@ void TextureData::CreateTextureDimensions(MemoryImage *theImage)
 	mTexVecHeight = (aHeight + aPieceH - 1) / aPieceH;
 	mTextures.resize(static_cast<size_t>(mTexVecWidth) * mTexVecHeight);
 
-	// WebGL 1 and GLES 2 without OES_texture_npot require POT storage for GL_REPEAT.
+	// WebGL 1 and GLES 2 without OES_texture_npot require POT storage for GL_REPEAT and mipmaps.
 	int idx = 0;
 	for (int y = 0; y < aHeight; y += aPieceH)
 	{
 		const int coverH = std::min(aPieceH, aHeight - y);
-		const int storeH = aRepeat ? NextPowerOf2Clamped(coverH, aMaxTex) : coverH;
+		const int storeH = aNeedPot ? NextPowerOf2Clamped(coverH, aMaxTex) : coverH;
 		for (int x = 0; x < aWidth; x += aPieceW, ++idx)
 		{
 			const int coverW = std::min(aPieceW, aWidth - x);
 			mTextures[idx].mTexture = 0;
-			mTextures[idx].mWidth   = aRepeat ? NextPowerOf2Clamped(coverW, aMaxTex) : coverW;
+			mTextures[idx].mWidth   = aNeedPot ? NextPowerOf2Clamped(coverW, aMaxTex) : coverW;
 			mTextures[idx].mHeight  = storeH;
 			mTextures[idx].mFilter  = 0;
+			mTextures[idx].mHasMipmaps = false;
 		}
 	}
 
@@ -307,6 +310,18 @@ void TextureData::CreateTextures(MemoryImage *theImage)
 			}
 			glBindTexture(GL_TEXTURE_2D, piece.mTexture);
 			CopyImageToTexture(mGLInterface, theImage, x, y, piece.mWidth, piece.mHeight, aFormat, createTextures);
+			const bool isPot = (piece.mWidth > 0 && (piece.mWidth & (piece.mWidth - 1)) == 0)
+							&& (piece.mHeight > 0 && (piece.mHeight & (piece.mHeight - 1)) == 0);
+			if ((mImageFlags & RenderImageFlag_Mipmap) && isPot)
+			{
+				glGenerateMipmap(GL_TEXTURE_2D);
+				piece.mHasMipmaps = true;
+			}
+			else
+			{
+				piece.mHasMipmaps = false;
+			}
+			piece.mFilter = 0;
 		}
 	}
 

@@ -295,7 +295,10 @@ void GLRenderer::ApplyCommand(const DrawCommand& cmd)
 		{
 			SelectUnit(i);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, cmd.filter);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, cmd.filter);
+			GLint minFilter = (cmd.filter == GL_LINEAR && piece->mHasMipmaps)
+				? GL_LINEAR_MIPMAP_LINEAR
+				: cmd.filter;
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter);
 			piece->mFilter = cmd.filter;
 		}
 	}

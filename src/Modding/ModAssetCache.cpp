@@ -415,6 +415,7 @@ Sexy::MemoryImage* ModAssetCache::GetOrLoadImage(std::string_view vfsPath)
 	img->AdoptBits(std::move(argb), decoded.width, decoded.height, true);
 	img->mHasAlpha = true;
 	img->mHasTrans = true;
+	img->mRenderFlags |= Sexy::RenderImageFlag_Mipmap;
 
 	Sexy::MemoryImage* rawPtr = img.get();
 	mImages[key] = std::move(img);
@@ -498,6 +499,10 @@ bool ModAssetCache::DrawSpriteSheetFrame(
 
 	const bool prevColorize = g->GetColorizeImages();
 	const Sexy::Color prevColor = g->GetColor();
+	const bool prevFastStretch = g->GetFastStretch();
+	const bool prevLinearBlend = g->GetLinearBlend();
+	g->SetFastStretch(false);
+	g->SetLinearBlend(true);
 	if (tintRgba != 0xFFFFFFFFu && tintRgba != 0u)
 	{
 		g->SetColorizeImages(true);
@@ -517,6 +522,8 @@ bool ModAssetCache::DrawSpriteSheetFrame(
 
 	g->SetColorizeImages(prevColorize);
 	g->SetColor(prevColor);
+	g->SetFastStretch(prevFastStretch);
+	g->SetLinearBlend(prevLinearBlend);
 	return true;
 }
 
