@@ -8,6 +8,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import io.github.wszqkzqk.pvzportable.PvZPortableActivity
 import io.github.wszqkzqk.pvzportable.R
+import io.github.wszqkzqk.pvzportable.game.LauncherCrashHandler
 import io.github.wszqkzqk.pvzportable.game.PvzAssetKey
 import io.github.wszqkzqk.pvzportable.game.PvzPakAssetCache
 import io.github.wszqkzqk.pvzportable.modcore.BaseAssetTools
@@ -106,7 +108,8 @@ class PreflightActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        hideSystemUI()
+        LauncherCrashHandler.install(this)
+        runCatching { enableEdgeToEdge() }
 
         val rootDir = getExternalFilesDir(null) ?: filesDir
         val storage = ModStorageManager(rootDir).apply { ensureLayout() }
@@ -124,16 +127,18 @@ class PreflightActivity : ComponentActivity() {
                     vanillaMode = vanillaMode,
                     onLaunchGame = { excludedModIds, persistDisable ->
                         if (persistDisable && excludedModIds.isNotEmpty()) {
-                            val prof = storage.loadProfile(profileId)
-                            val installed = storage.scanInstalledMods()
-                            val drop = excludedModIds.map { normalizeModId(it) }.toSet()
-                            val curEnabled = if (prof.enabledMods.isEmpty()) {
-                                installed.map { it.manifest.uniqueId }.toMutableList()
-                            } else {
-                                prof.enabledMods.toMutableList()
+                            runCatching {
+                                val prof = storage.loadProfile(profileId)
+                                val installed = storage.scanInstalledMods()
+                                val drop = excludedModIds.map { normalizeModId(it) }.toSet()
+                                val curEnabled = if (prof.enabledMods.isEmpty()) {
+                                    installed.map { it.manifest.uniqueId }.toMutableList()
+                                } else {
+                                    prof.enabledMods.toMutableList()
+                                }
+                                curEnabled.removeAll { normalizeModId(it) in drop }
+                                storage.saveProfile(prof.copy(enabledMods = curEnabled))
                             }
-                            curEnabled.removeAll { normalizeModId(it) in drop }
-                            storage.saveProfile(prof.copy(enabledMods = curEnabled))
                         }
 
                         val gameIntent = Intent(this, PvZPortableActivity::class.java).apply {
@@ -180,30 +185,33 @@ class PreflightActivity : ComponentActivity() {
                 )
             }
         }
+        // Defer immersive hiding until AFTER DecorView is installed by setContent (Android 15 safe!)
+        window.decorView.post { runCatching { hideSystemUI() } }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemUI()
+        if (hasFocus) runCatching { hideSystemUI() }
     }
 
     private fun hideSystemUI() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let { controller ->
-                controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.insetsController?.let { controller ->
+                    controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                    controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = (
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        or View.SYSTEM_UI_FLAG_FULLSCREEN
+                        or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    )
             }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    or View.SYSTEM_UI_FLAG_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                )
         }
     }
 }
@@ -234,75 +242,94 @@ private fun LandscapeSmapiPreflightScreen(
     }
 
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            PvzPakAssetCache.ensureLoaded(storage.baseDir)
-        }
-        pakReady = PvzPakAssetCache.isLoaded()
+        try {
+            withContext(Dispatchers.IO) {
+                PvzPakAssetCache.ensureLoaded(storage.baseDir)
+            }
+            pakReady = PvzPakAssetCache.isLoaded()
 
-        val profile = withContext(Dispatchers.IO) { storage.loadProfile(profileId) }
-        val installed = withContext(Dispatchers.IO) { storage.scanInstalledMods() }
-        totalCount = installed.size
+            val profile = withContext(Dispatchers.IO) { storage.loadProfile(profileId) }
+            val installed = withContext(Dispatchers.IO) { storage.scanInstalledMods() }
+            totalCount = installed.size
 
-        if (vanillaMode || safeMode || profile.vanillaMode || profile.safeMode) {
-            statusText = if (vanillaMode || profile.vanillaMode) "Saf Vanilya hazırlanıyor..." else "Güvenli Mod hazırlanıyor..."
-            logs += "[SMAPI] Temel oyun dosyaları doğrulanıyor..."
-            percent = 45
-            val ok = withContext(Dispatchers.IO) { BaseAssetTools.hasValidBaseAssets(storage.baseDir) }
-            delay(220)
-            if (!ok) {
-                logs += "[ERROR] main.pak veya properties/ eksik!"
+            if (vanillaMode || safeMode || profile.vanillaMode || profile.safeMode) {
+                statusText = if (vanillaMode || profile.vanillaMode) "Saf Vanilya hazırlanıyor..." else "Güvenli Mod hazırlanıyor..."
+                logs += "[SMAPI] Temel oyun dosyaları doğrulanıyor..."
+                percent = 45
+                val ok = withContext(Dispatchers.IO) { BaseAssetTools.hasValidBaseAssets(storage.baseDir) }
+                delay(220)
+                if (!ok) {
+                    logs += "[ERROR] main.pak veya properties/ eksik!"
+                    percent = 100
+                    statusText = "Temel oyun dosyaları eksik!"
+                    running = false
+                    report = PreflightReport(false, emptyList(), emptyList(), emptyList(), emptyList(), logs.toList(), 0)
+                    return@LaunchedEffect
+                }
+                logs += "[OK] Doğrulama tamamlandı."
                 percent = 100
-                statusText = "Temel oyun dosyaları eksik!"
-                running = false
-                report = PreflightReport(false, emptyList(), emptyList(), emptyList(), emptyList(), logs.toList(), 0)
+                statusText = "Bahçe hazır! Oyun açılıyor..."
+                delay(320)
+                onLaunchGame(emptyList(), false)
                 return@LaunchedEffect
             }
-            logs += "[OK] Doğrulama tamamlandı."
+
+            val steps = mutableListOf<PreflightProgress>()
+            val result = withContext(Dispatchers.IO) {
+                val r = ModPreflightValidator.runPreflight(storage, profile) { step ->
+                    steps += step
+                }
+                runCatching {
+                    storage.logsDir.mkdirs()
+                    File(storage.logsDir, "smapi-preflight.log").writeText(r.logLines.joinToString("\n") + "\n")
+                }
+                r
+            }
+
+            totalCount = result.totalCheckedCount.coerceAtLeast(result.passedMods.size + result.failedMods.size)
+            val stepDelay = if (steps.size > 18) 45L else 70L
+            var passedSoFar = 0
+            for (s in steps) {
+                percent = s.percent
+                statusText = s.currentModName?.let { "$it kontrol ediliyor..." } ?: s.stageTitle
+                logs += s.logLine
+                if (s.logLine.startsWith("[OK]")) {
+                    passedSoFar++
+                    readyCount = passedSoFar
+                }
+                delay(stepDelay)
+            }
+
+            readyCount = result.passedMods.size
+            report = result
+            running = false
             percent = 100
-            statusText = "Bahçe hazır! Oyun açılıyor..."
-            delay(320)
-            onLaunchGame(emptyList(), false)
-            return@LaunchedEffect
-        }
-
-        val steps = mutableListOf<PreflightProgress>()
-        val result = withContext(Dispatchers.IO) {
-            val r = ModPreflightValidator.runPreflight(storage, profile) { step ->
-                steps += step
+            statusText = if (result.hasErrors) {
+                "Bazı modlarda hatalar ile karşılaşıldı (${result.failedMods.size} hatalı)"
+            } else {
+                "Tüm modlar hazır (${result.passedMods.size} mod)! Oyun açılıyor..."
             }
-            runCatching {
-                storage.logsDir.mkdirs()
-                File(storage.logsDir, "smapi-preflight.log").writeText(r.logLines.joinToString("\n") + "\n")
+
+            if (!result.hasErrors) {
+                delay(460)
+                onLaunchGame(emptyList(), false)
             }
-            r
-        }
-
-        totalCount = result.totalCheckedCount.coerceAtLeast(result.passedMods.size + result.failedMods.size)
-        val stepDelay = if (steps.size > 18) 45L else 70L
-        var passedSoFar = 0
-        for (s in steps) {
-            percent = s.percent
-            statusText = s.currentModName?.let { "$it kontrol ediliyor..." } ?: s.stageTitle
-            logs += s.logLine
-            if (s.logLine.startsWith("[OK]")) {
-                passedSoFar++
-                readyCount = passedSoFar
-            }
-            delay(stepDelay)
-        }
-
-        readyCount = result.passedMods.size
-        report = result
-        running = false
-        percent = 100
-        statusText = if (result.hasErrors) {
-            "Bazı modlarda hatalar ile karşılaşıldı (${result.failedMods.size} hatalı)"
-        } else {
-            "Tüm modlar hazır (${result.passedMods.size} mod)! Oyun açılıyor..."
-        }
-
-        if (!result.hasErrors) {
-            delay(460)
+        } catch (t: Throwable) {
+            logs += "[ERROR] Başlatma denetimi beklenmedik hata: ${t.javaClass.simpleName}: ${t.message}"
+            percent = 100
+            running = false
+            statusText = "Denetim hatası — yine de başlatılabilir"
+            report = PreflightReport(
+                baseAssetsOk = true,
+                passedMods = emptyList(),
+                failedMods = emptyList(),
+                warningMods = emptyList(),
+                conflicts = emptyList(),
+                logLines = logs.toList(),
+                totalCheckedCount = totalCount
+            )
+            // Fallback: let user continue into game cleanly
+            delay(650)
             onLaunchGame(emptyList(), false)
         }
     }

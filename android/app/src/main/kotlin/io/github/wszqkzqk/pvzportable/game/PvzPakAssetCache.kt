@@ -61,7 +61,8 @@ enum class PvzAssetKey(val candidateBases: List<String>) {
 object PvzPakAssetCache {
     private val imageExts = listOf("png", "jpg", "jpeg", "gif")
     private val lock = Any()
-    private val cache = ConcurrentHashMap<PvzAssetKey, Bitmap>()
+    @Volatile
+    private var cache: Map<PvzAssetKey, Bitmap> = emptyMap()
     private val modIconCache = ConcurrentHashMap<String, Bitmap>()
     private val modIconMisses = ConcurrentHashMap.newKeySet<String>()
 
@@ -70,7 +71,8 @@ object PvzPakAssetCache {
 
     fun isLoaded(): Boolean = loadedSignature != null && cache.isNotEmpty()
 
-    fun get(key: PvzAssetKey): Bitmap? = cache[key]
+    fun get(key: PvzAssetKey): Bitmap? =
+        cache[key]?.takeUnless { it.isRecycled || it.width <= 0 || it.height <= 0 }
 
     fun getOrLoad(baseDir: File, key: PvzAssetKey): Bitmap? {
         ensureLoaded(baseDir)
@@ -128,7 +130,7 @@ object PvzPakAssetCache {
                 if (neededPaths.isEmpty()) return false
                 val blobs = BaseAssetTools.readPakEntries(pakFile) { it.normalizedPath in neededPaths }
 
-                cache.clear()
+                val newMap = HashMap<PvzAssetKey, Bitmap>()
                 for ((key, primaryNorm) in keyToPrimaryNorm) {
                     val primaryBytes = blobs[primaryNorm]?.second ?: continue
                     val alphaNorm = primaryToAlphaNorm[primaryNorm]
@@ -138,12 +140,13 @@ object PvzPakAssetCache {
                     } else {
                         decodeBitmap(primaryBytes)
                     }
-                    if (bmp != null) {
-                        cache[key] = bmp
+                    if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0) {
+                        newMap[key] = bmp
                     }
                 }
+                cache = newMap
                 loadedSignature = sig
-                return cache.isNotEmpty()
+                return newMap.isNotEmpty()
             }.onFailure {
                 return false
             }
@@ -264,8 +267,16 @@ object PvzPakAssetCache {
         }.getOrDefault(emptyMap())
     }
 
-    private fun decodeBitmap(bytes: ByteArray): Bitmap? = runCatching {
-        val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+    private fun decodeBitmap(bytes: ByteArray, maxDim: Int = 1024): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        var sample = 1
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) sample *= 2
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }.getOrNull()
 

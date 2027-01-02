@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.wszqkzqk.pvzportable.game.LauncherCrashHandler
 import io.github.wszqkzqk.pvzportable.game.PvzAssetKey
 import io.github.wszqkzqk.pvzportable.modcore.LogExportTools
 import io.github.wszqkzqk.pvzportable.modcore.QuickModSpec
@@ -64,6 +65,7 @@ class LauncherActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LauncherCrashHandler.install(this)
         enableEdgeToEdge()
         controller = LauncherController(this).apply { initAndRefresh() }
 

@@ -14,6 +14,7 @@ import io.github.wszqkzqk.pvzportable.game.BaseAssetScanner
 import io.github.wszqkzqk.pvzportable.game.BuiltinModsInstaller
 import io.github.wszqkzqk.pvzportable.game.DetectedAssetSource
 import io.github.wszqkzqk.pvzportable.game.DeviceAssetScanResult
+import io.github.wszqkzqk.pvzportable.game.LauncherCrashHandler
 import io.github.wszqkzqk.pvzportable.game.PvzPakAssetCache
 import io.github.wszqkzqk.pvzportable.game.UiAssetsExporter
 import io.github.wszqkzqk.pvzportable.modcore.AssetConflict
@@ -59,6 +60,7 @@ class LauncherController(private val context: Context) {
     var resolveReport by mutableStateOf(ResolveReport(emptyList(), emptyList(), emptyList()))
     var conflicts by mutableStateOf<List<AssetConflict>>(emptyList())
     var lastCrash by mutableStateOf<CrashGuardInfo?>(null)
+    var lastLauncherCrash by mutableStateOf<String?>(null)
     var logLines by mutableStateOf<List<String>>(emptyList())
     var saveSummaries by mutableStateOf<List<V4SaveSummary>>(emptyList())
     var showInGameOverlay by mutableStateOf(true)
@@ -86,6 +88,7 @@ class LauncherController(private val context: Context) {
         resolveReport = DependencyResolver.resolve(installedMods, activeProfile)
         conflicts = DependencyResolver.detectAssetConflicts(resolveReport.orderedLoaded)
         lastCrash = storage.analyzeLastCrash()
+        lastLauncherCrash = LauncherCrashHandler.readLastCrash(context)
         logLines = storage.readLatestLog(400)
         val userDir = File(storage.profileDir(activeProfile.profileId), "userdata")
         saveSummaries = userDir.listFiles()
@@ -245,6 +248,7 @@ class LauncherController(private val context: Context) {
 
     fun dismissCrashBanner() {
         storage.dismissLastCrash()
+        LauncherCrashHandler.clearLastCrash(context)
         refreshAll()
     }
 

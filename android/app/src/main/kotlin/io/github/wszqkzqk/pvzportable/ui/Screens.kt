@@ -171,6 +171,42 @@ fun DashboardTab(
             }
         }
 
+        // Captured Launcher / Preflight Kotlin crash trace (if any occurred)
+        controller.lastLauncherCrash?.let { trace ->
+            PvzStonePlaque(danger = true) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = PvzColors.DangerRed)
+                    Text(
+                        "Son Launcher Çökme Raporu Yakalandı",
+                        color = PvzColors.InkOutline,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 14.sp
+                    )
+                }
+                Text(
+                    text = trace.lineSequence().take(8).joinToString("\n"),
+                    color = Color(0xFF5D110D),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.5.sp,
+                    lineHeight = 13.5.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PvzStoneButton(
+                        text = "Log ZIP Paylaş",
+                        onClick = { controller.shareLogsZip() },
+                        accentTurquoise = true,
+                        leadingVector = Icons.Default.Share,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PvzStoneButton(
+                        text = "Temizle",
+                        onClick = { controller.dismissCrashBanner() },
+                        modifier = Modifier.weight(0.7f)
+                    )
+                }
+            }
+        }
+
         // Main Gravestone Body (Concept B: carved stone plaques + real PvZ icons + turquoise checkboxes)
         PvzGravestoneBody {
             // Quick profile switcher chips

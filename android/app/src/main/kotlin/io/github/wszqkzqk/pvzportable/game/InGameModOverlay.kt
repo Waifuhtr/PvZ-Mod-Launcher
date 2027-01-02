@@ -202,10 +202,12 @@ class InGameModOverlay(
             layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
 
-        val screenW = context.resources.displayMetrics.widthPixels
-        val screenH = context.resources.displayMetrics.heightPixels
-        val modalW = (screenW * 0.86f).toInt().coerceAtLeast((480 * dp).toInt())
-        val modalH = (screenH * 0.88f).toInt().coerceAtLeast((280 * dp).toInt())
+        val screenW = context.resources.displayMetrics.widthPixels.coerceAtLeast((360 * dp).toInt())
+        val screenH = context.resources.displayMetrics.heightPixels.coerceAtLeast((240 * dp).toInt())
+        val maxModalW = (screenW - (18 * dp).toInt()).coerceAtLeast((260 * dp).toInt())
+        val maxModalH = (screenH - (14 * dp).toInt()).coerceAtLeast((200 * dp).toInt())
+        val modalW = (screenW * 0.86f).toInt().coerceIn((260 * dp).toInt(), maxModalW)
+        val modalH = (screenH * 0.88f).toInt().coerceIn((200 * dp).toInt(), maxModalH)
 
         val gravestoneDialog = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -222,10 +224,7 @@ class InGameModOverlay(
                 )
                 setStroke((3 * dp).toInt(), INK_OUTLINE)
             }
-            layoutParams = LayoutParams(
-                modalW.coerceAtMost(screenW - (18 * dp).toInt()),
-                modalH.coerceAtMost(screenH - (14 * dp).toInt())
-            ).apply { gravity = Gravity.CENTER }
+            layoutParams = LayoutParams(modalW, modalH).apply { gravity = Gravity.CENTER }
         }
         dimBackdrop.addView(gravestoneDialog)
 
@@ -706,9 +705,12 @@ class InGameModOverlay(
                         this.max = steps
                         progress = if (max > min) (((cur - min) / (max - min)) * steps).roundToInt().coerceIn(0, steps) else 0
                         progressDrawable = makePvzSliderTrack()
-                        if (knobBmp != null) {
-                            val scaled = Bitmap.createScaledBitmap(knobBmp, (26 * dp).toInt(), (26 * dp).toInt(), true)
-                            thumb = BitmapDrawable(resources, scaled)
+                        val knobSize = (26 * dp).toInt().coerceAtLeast(16)
+                        val scaledKnob = knobBmp?.takeUnless { it.isRecycled }?.let {
+                            runCatching { Bitmap.createScaledBitmap(it, knobSize, knobSize, true) }.getOrNull()
+                        }
+                        if (scaledKnob != null) {
+                            thumb = BitmapDrawable(resources, scaledKnob)
                         } else {
                             thumb = GradientDrawable().apply {
                                 shape = GradientDrawable.OVAL

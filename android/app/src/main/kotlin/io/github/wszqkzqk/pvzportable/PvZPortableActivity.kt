@@ -15,6 +15,7 @@ import android.widget.RelativeLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import io.github.wszqkzqk.pvzportable.game.InGameModOverlay
+import io.github.wszqkzqk.pvzportable.game.LauncherCrashHandler
 import io.github.wszqkzqk.pvzportable.modcore.BaseAssetTools
 import io.github.wszqkzqk.pvzportable.modcore.ModStorageManager
 import io.github.wszqkzqk.pvzportable.ui.LauncherActivity
@@ -40,6 +41,7 @@ class PvZPortableActivity : SDLActivity() {
     private var launchArgs: Array<String> = emptyArray()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        LauncherCrashHandler.install(this)
         val extDir = getExternalFilesDir(null)
         val storage = extDir?.let { ModStorageManager(it).apply { ensureLayout() } }
         val baseDir = storage?.baseDir
@@ -83,16 +85,21 @@ class PvZPortableActivity : SDLActivity() {
         setupImeLayoutAdjustment()
 
         if (showOverlay && !vanillaMode && mLayout != null) {
-            val overlay = InGameModOverlay(this, storage, profileId)
-            mLayout.addView(
-                overlay,
-                RelativeLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
+            runCatching {
+                val overlay = InGameModOverlay(this, storage, profileId)
+                mLayout.addView(
+                    overlay,
+                    RelativeLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
                 )
-            )
-            overlay.startPolling()
-            modOverlay = overlay
+                overlay.startPolling()
+                modOverlay = overlay
+            }.onFailure { err ->
+                Log.e(TAG, "Failed to attach InGameModOverlay", err)
+                LauncherCrashHandler.recordNonFatal(this, "InGameModOverlay", err)
+            }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

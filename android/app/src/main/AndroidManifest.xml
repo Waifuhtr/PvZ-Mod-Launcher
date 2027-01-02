@@ -42,7 +42,7 @@
             android:exported="false"
             android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
             android:screenOrientation="userLandscape"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenSize" />
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
 
         <!-- Isolated :game Process: SDL3 + OpenGL ES 2.0 + C++/Lua Mod Runtime -->
         <activity

@@ -66,6 +66,7 @@ object LogExportTools {
             addFileIfExists(File(storage.logsDir, "smapi-latest.log"), "smapi-latest.log")
             addFileIfExists(File(storage.logsDir, "smapi-prev.log"), "smapi-prev.log")
             addFileIfExists(File(storage.logsDir, "smapi-preflight.log"), "smapi-preflight.log")
+            addFileIfExists(File(storage.logsDir, "launcher-crash.log"), "launcher-crash.log")
             addFileIfExists(File(storage.logsDir, "crash-guard.lock"), "crash-guard.lock")
             addFileIfExists(File(storage.profileDir(activeProfile.profileId), "profile.json"), "profile.json")
 
